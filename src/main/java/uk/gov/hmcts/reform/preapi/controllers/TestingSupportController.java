@@ -66,8 +66,8 @@ import uk.gov.hmcts.reform.preapi.repositories.TermsAndConditionsRepository;
 import uk.gov.hmcts.reform.preapi.repositories.UserRepository;
 import uk.gov.hmcts.reform.preapi.repositories.UserTermsAcceptedRepository;
 import uk.gov.hmcts.reform.preapi.security.authentication.UserAuthentication;
-import uk.gov.hmcts.reform.preapi.services.EditRequestService;
 import uk.gov.hmcts.reform.preapi.services.ScheduledTaskRunner;
+import uk.gov.hmcts.reform.preapi.services.edit.EditRequestCrudService;
 import uk.gov.hmcts.reform.preapi.services.edit.EditRequestPerformService;
 
 import java.sql.Timestamp;
@@ -76,6 +76,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -103,8 +104,8 @@ class TestingSupportController {
     private final ScheduledTaskRunner scheduledTaskRunner;
     private final AzureFinalStorageService azureFinalStorageService;
     private final MigrationRecordRepository migrationRecordRepository;
-    private final EditRequestService editRequestService;
     private final EditRequestPerformService editRequestPerformService;
+    private final EditRequestCrudService editRequestCrudService;
 
     @Autowired
     @SuppressWarnings("PMD.ExcessiveParameterList")
@@ -124,8 +125,8 @@ class TestingSupportController {
                              final AuditRepository auditRepository,
                              final AzureFinalStorageService azureFinalStorageService,
                              final MigrationRecordRepository migrationRecordRepository,
-                             final EditRequestService editRequestService,
-                             final EditRequestPerformService editRequestPerformService) {
+                             final EditRequestPerformService editRequestPerformService,
+                             final EditRequestCrudService editRequestCrudService) {
         this.bookingRepository = bookingRepository;
         this.captureSessionRepository = captureSessionRepository;
         this.caseRepository = caseRepository;
@@ -142,8 +143,8 @@ class TestingSupportController {
         this.scheduledTaskRunner = scheduledTaskRunner;
         this.azureFinalStorageService = azureFinalStorageService;
         this.migrationRecordRepository = migrationRecordRepository;
-        this.editRequestService = editRequestService;
         this.editRequestPerformService = editRequestPerformService;
+        this.editRequestCrudService = editRequestCrudService;
     }
 
     @PostMapping(path = "/create-region", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -441,11 +442,12 @@ class TestingSupportController {
                 appAccess,
                 List.of(new SimpleGrantedAuthority("ROLE_SUPER_USER"))));
 
-        EditRequest editRequest = editRequestPerformService.markAsProcessing(editId);
-        editRequestPerformService.performEdit(editRequest);
-        EditRequestDTO request = editRequestService.findById(editId);
+        EditRequest request = editRequestCrudService.findByIdIfExists(editId).orElseThrow(
+            () -> new NotFoundException("EditRequest: " + editId)
+        );
+        editRequestPerformService.attemptPerformEditRequest(request);
 
-        return ResponseEntity.ok(request);
+        return ResponseEntity.of(Optional.of(editRequestCrudService.findById(editId)));
     }
 
     @PostMapping(value = "/trigger-task/{taskName}")

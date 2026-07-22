@@ -4,6 +4,7 @@ package uk.gov.hmcts.reform.preapi.services.edit;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uk.gov.hmcts.reform.preapi.dto.CreateRecordingDTO;
@@ -40,11 +41,40 @@ public class EditRequestPerformService {
         this.recordingService = recordingService;
     }
 
-    public Optional<EditRequest> getNextPendingEditRequest(boolean reencodeOnly) {
-        return editRequestCrudService.getNextPendingEditRequest(reencodeOnly);
+    public void performEditForNextPendingRequest(Boolean reencodeOnly) {
+        // claims the oldest existing pending request and performs edit
+        editRequestCrudService.getNextPendingEditRequest(reencodeOnly)
+            .ifPresentOrElse(
+                this::attemptPerformEditRequest,
+                () -> log.info("No pending edit requests found"));
     }
 
-    public void performEdit(EditRequest request) throws InterruptedException {
+    @Transactional
+    public void attemptPerformEditRequest(EditRequest editRequest) {
+        log.info("Attempting to perform EditRequest {}", editRequest.getId());
+        EditRequest lockedRequest;
+        try {
+            lockedRequest = markAsProcessing(editRequest.getId());
+        } catch (PessimisticLockingFailureException | ResourceInWrongStateException e) {
+            // edit request is locked or has already been updated to a different state so it is skipped
+            log.info("Skipping EditRequest {}, already reserved by another process", editRequest.getId());
+            return;
+        } catch (Exception e) {
+            log.error("Error while reserving EditRequest {}", editRequest.getId(), e);
+            return;
+        }
+
+        try {
+            performEdit(lockedRequest);
+        } catch (InterruptedException e) {
+            log.error("Error while performing EditRequest {}", editRequest.getId(), e);
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.error("Error while performing EditRequest {}", editRequest.getId(), e);
+        }
+    }
+
+    private void performEdit(EditRequest request) throws InterruptedException {
         UUID newRecordingId = UUID.randomUUID();
         try {
             EditInstructions editInstructions = fromJson(request.getEditInstruction());
@@ -83,8 +113,7 @@ public class EditRequestPerformService {
         }
     }
 
-    @Transactional
-    public EditRequest markAsProcessing(UUID editId) {
+    private EditRequest markAsProcessing(UUID editId) {
         log.info("Performing Edit Request: {}", editId);
         // retrieves locked edit request
         EditRequestDTO request = editRequestCrudService.findById(editId);
