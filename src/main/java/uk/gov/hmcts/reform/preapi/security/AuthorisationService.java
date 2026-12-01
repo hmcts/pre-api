@@ -39,7 +39,6 @@ public class AuthorisationService {
     private final RecordingRepository recordingRepository;
     private final EditRequestRepository editRequestRepository;
 
-    private final boolean enableMigratedData;
     private final boolean hideReencodedRecordings;
 
     private static final String ROLE_SUPER_USER = "ROLE_SUPER_USER";
@@ -51,7 +50,6 @@ public class AuthorisationService {
                                 CaptureSessionRepository captureSessionRepository,
                                 RecordingRepository recordingRepository,
                                 EditRequestRepository editRequestRepository,
-                                @Value("${migration.enableMigratedData:false}") boolean enableMigratedData,
                                 @Value("${feature-flags.hide-reencoded-recordings:true}")
                                 boolean hideReencodedRecordings) {
         this.bookingRepository = bookingRepository;
@@ -60,7 +58,6 @@ public class AuthorisationService {
         this.captureSessionRepository = captureSessionRepository;
         this.recordingRepository = recordingRepository;
         this.editRequestRepository = editRequestRepository;
-        this.enableMigratedData = enableMigratedData;
         this.hideReencodedRecordings = hideReencodedRecordings;
     }
 
@@ -88,7 +85,7 @@ public class AuthorisationService {
             return true;
         }
 
-        if (!enableMigratedData && isVodafoneData(booking.getCaseId())) {
+        if (isVodafoneData(booking.getCaseId())) {
             return canViewVodafoneData(authentication);
         }
 
@@ -97,7 +94,7 @@ public class AuthorisationService {
     }
 
     public boolean hasCaptureSessionAccess(UserAuthentication authentication, UUID captureSessionId) {
-        if (captureSessionId == null || (enableMigratedData && authentication.isAdmin())) {
+        if (captureSessionId == null || authentication.isAdmin()) {
             return true;
         }
         CaptureSession entity = captureSessionRepository.findById(captureSessionId).orElse(null);
@@ -105,7 +102,7 @@ public class AuthorisationService {
             return true;
         }
 
-        return (!enableMigratedData && entity.getOrigin().equals(RecordingOrigin.VODAFONE))
+        return (entity.getOrigin().equals(RecordingOrigin.VODAFONE))
             ? canViewVodafoneData(authentication) && hasBookingAccess(authentication, captureSessionId)
             : hasBookingAccess(authentication, entity.getBooking().getId());
     }
@@ -119,7 +116,7 @@ public class AuthorisationService {
             return true;
         }
 
-        if (enableMigratedData && authentication.isAdmin()) {
+        if (authentication.isAdmin()) {
             return canViewReencodedRecording(authentication, entity);
         }
 
@@ -147,7 +144,7 @@ public class AuthorisationService {
         }
 
         boolean isSameCourt = authentication.getCourtId().equals(caseEntity.getCourt().getId());
-        return !enableMigratedData && caseEntity.getOrigin() == RecordingOrigin.VODAFONE
+        return caseEntity.getOrigin() == RecordingOrigin.VODAFONE
             ? canViewVodafoneData(authentication)
             : authentication.isAdmin()
                 || authentication.isPortalUser()
@@ -211,7 +208,7 @@ public class AuthorisationService {
     }
 
     public boolean canViewVodafoneData(UserAuthentication authentication) {
-        return enableMigratedData || authentication.hasRole(ROLE_SUPER_USER);
+        return authentication.hasRole(ROLE_SUPER_USER);
     }
 
     public boolean canViewReencodedRecording(UserAuthentication authentication, Recording recording) {
