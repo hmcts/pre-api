@@ -47,7 +47,6 @@ public interface CaptureSessionRepository extends JpaRepository<CaptureSession, 
         )
         """
     )
-    @SuppressWarnings("PMD.ExcessiveParameterList")
     Page<CaptureSession> searchCaptureSessionsBy(
         @Param("caseReference") String caseReference,
         @Param("bookingId") UUID bookingId,

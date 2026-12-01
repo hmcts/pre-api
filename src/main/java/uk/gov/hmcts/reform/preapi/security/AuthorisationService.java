@@ -85,10 +85,6 @@ public class AuthorisationService {
             return true;
         }
 
-        if (isVodafoneData(booking.getCaseId())) {
-            return canViewVodafoneData(authentication);
-        }
-
         return authentication.isAdmin()
             || isBookingSharedWithUser(authentication, bookingId);
     }
@@ -98,13 +94,7 @@ public class AuthorisationService {
             return true;
         }
         CaptureSession entity = captureSessionRepository.findById(captureSessionId).orElse(null);
-        if  (entity == null) {
-            return true;
-        }
-
-        return (entity.getOrigin().equals(RecordingOrigin.VODAFONE))
-            ? canViewVodafoneData(authentication) && hasBookingAccess(authentication, captureSessionId)
-            : hasBookingAccess(authentication, entity.getBooking().getId());
+        return entity == null || hasBookingAccess(authentication, entity.getBooking().getId());
     }
 
     public boolean hasRecordingAccess(UserAuthentication authentication, UUID recordingId) {
@@ -144,9 +134,7 @@ public class AuthorisationService {
         }
 
         boolean isSameCourt = authentication.getCourtId().equals(caseEntity.getCourt().getId());
-        return caseEntity.getOrigin() == RecordingOrigin.VODAFONE
-            ? canViewVodafoneData(authentication)
-            : authentication.isAdmin()
+        return authentication.isAdmin()
                 || authentication.isPortalUser()
                 || isSameCourt;
     }
@@ -205,10 +193,6 @@ public class AuthorisationService {
 
     public boolean canViewDeleted(UserAuthentication authentication) {
         return authentication.isAdmin();
-    }
-
-    public boolean canViewVodafoneData(UserAuthentication authentication) {
-        return authentication.hasRole(ROLE_SUPER_USER);
     }
 
     public boolean canViewReencodedRecording(UserAuthentication authentication, Recording recording) {
