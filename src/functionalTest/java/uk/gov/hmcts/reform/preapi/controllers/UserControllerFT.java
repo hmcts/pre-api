@@ -271,8 +271,8 @@ class UserControllerFT extends FunctionalTestBase {
         // Tests
 
         // No filters applied: defaults to showing all app access, active or inactive
-//        checkExpectedUserList(null, null, user.getEmail(),
-//                              1, 2, user.getId());
+        checkExpectedUserList(null, null, user.getEmail(),
+                              1, 2, user.getId());
 
         // Filtering for active app access only
         checkExpectedUserList(true, null, user.getEmail(),
@@ -286,25 +286,25 @@ class UserControllerFT extends FunctionalTestBase {
         checkExpectedUserList(true, inactiveAccessCourt.getId(), user.getEmail(),
                               0, 0, null);
 
-//        // Filter by inactive app access only: shows inactive app access when not filtering by court
-//        checkExpectedUserList(false, null, user.getEmail(),
-//                              1, 1, user.getId());
+        // Filter by inactive app access only: shows inactive app access when not filtering by court
+        checkExpectedUserList(false, null, user.getEmail(),
+                              1, 1, user.getId());
 
-//        // Filter by inactive access and court: both results filtered out
-//        checkExpectedUserList(false, activeAccessCourt.getId(), user.getEmail(),
-//                              1, 0, user.getId());
+        // Filter by inactive access and court: both results filtered out
+        checkExpectedUserList(false, activeAccessCourt.getId(), user.getEmail(),
+                              0, 0, null);
 
-//        // Filter by inactive access and court: shows inactive app access for inactiveAccessCourt
-//        checkExpectedUserList(false, inactiveAccessCourt.getId(), user.getEmail(),
-//                              1, 1, user.getId());
+        // Filter by inactive access and court: shows inactive app access for inactiveAccessCourt
+        checkExpectedUserList(false, inactiveAccessCourt.getId(), user.getEmail(),
+                              1, 1, user.getId());
 
         // delete "active" app access
         user.setAppAccess(Set.of());
         putUser(user);
         assertUserExists(user.getId(), true);
         // app access was deleted: user is updated
-//        checkExpectedUserList(false, null, user.getEmail(),
-//                              1, 2, user.getId());
+        checkExpectedUserList(false, null, user.getEmail(),
+                              1, 2, user.getId());
     }
 
     private void checkExpectedUserList(final Boolean shouldFilterByAppAccess,
@@ -314,15 +314,15 @@ class UserControllerFT extends FunctionalTestBase {
                                        final int expectedAppAccessCount,
                                        final UUID expectedUserId) {
 
-        StringBuilder endpointBuilder = new StringBuilder(USERS_ENDPOINT);
-        if (shouldFilterByAppAccess) {
-            endpointBuilder.append("?appActive=").append(shouldFilterByAppAccess);
+        StringBuilder endpointBuilder = new StringBuilder(USERS_ENDPOINT).append("?");
+        if (shouldFilterByAppAccess != null) {
+            endpointBuilder.append("appActive=").append(shouldFilterByAppAccess).append("&");
         }
         if (courtId != null) {
-            endpointBuilder.append("&courtId=").append(courtId);
+            endpointBuilder.append("courtId=").append(courtId).append("&");
         }
         if (email != null) {
-            endpointBuilder.append("&email=").append(email);
+            endpointBuilder.append("email=").append(email);
         }
 
         String endpoint = endpointBuilder.toString();
