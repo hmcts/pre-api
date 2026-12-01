@@ -147,7 +147,6 @@ class BookingServiceTest {
             null,
             null,
             null,
-            false,
             null
         )).thenReturn(new PageImpl<>(List.of(bookingEntity1, bookingEntity2)));
         assertThat(
@@ -696,7 +695,6 @@ class BookingServiceTest {
             any(),
             any(),
             any(),
-            anyBoolean(),
             any())).thenReturn(new PageImpl<>(List.of(booking1, booking2)));
 
         var bookings = bookingService.findAllBookingsForToday();
@@ -715,7 +713,6 @@ class BookingServiceTest {
                 any(),
                 any(),
                 any(),
-                anyBoolean(),
                 any());
     }
 
