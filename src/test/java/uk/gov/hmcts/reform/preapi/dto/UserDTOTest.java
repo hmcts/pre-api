@@ -36,8 +36,6 @@ class UserDTOTest {
         assertEquals("Super User", appAccess.get(4).getRole().getName());
         assertEquals("Level 4", appAccess.get(5).getRole().getName());
         assertEquals("Level 2", appAccess.get(6).getRole().getName());
-
-
     }
 
     @ParameterizedTest

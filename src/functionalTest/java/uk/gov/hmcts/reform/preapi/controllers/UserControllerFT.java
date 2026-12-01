@@ -267,13 +267,12 @@ class UserControllerFT extends FunctionalTestBase {
         putUser(user);
         assertUserExists(user.getId(), true);
 
-        // No filters applied: defaults to hiding inactive app access
+        // No filters applied: defaults to showing all app access, active or inactive
         Response responseNoFilters = doGetRequest(USERS_ENDPOINT + "?email=" + user.getEmail(),
                          TestingSupportRoles.SUPER_USER);
         assertResponseCode(responseNoFilters, 200);
-
         assertThat(responseNoFilters.body().jsonPath().getList("_embedded.userDTOList[0].app_access"))
-            .hasSize(1);
+            .hasSize(2);
 
         // Only includes active app access
         Response responseActiveTrue =
