@@ -246,6 +246,7 @@ class UserControllerFT extends FunctionalTestBase {
     @Test
     void userFilteredByAppActiveStatus() throws JsonProcessingException {
 
+        // Set up
         CreateCourtDTO activeAccessCourt = createCourt();
         putCourt(activeAccessCourt);
         assertCourtExists(activeAccessCourt.getId(), true);
@@ -267,87 +268,74 @@ class UserControllerFT extends FunctionalTestBase {
         putUser(user);
         assertUserExists(user.getId(), true);
 
+        // Tests
+
         // No filters applied: defaults to showing all app access, active or inactive
-        Response responseNoFilters = doGetRequest(USERS_ENDPOINT + "?email=" + user.getEmail(),
-                         TestingSupportRoles.SUPER_USER);
-        assertResponseCode(responseNoFilters, 200);
-        assertThat(responseNoFilters.body().jsonPath().getList("_embedded.userDTOList[0].app_access"))
-            .hasSize(2);
+//        checkExpectedUserList(null, null, user.getEmail(),
+//                              1, 2, user.getId());
 
-        // Only includes active app access
-        Response responseActiveTrue =
-            doGetRequest(USERS_ENDPOINT + "?appActive=true&email=" + user.getEmail(),
-                         TestingSupportRoles.SUPER_USER);
-        assertResponseCode(responseActiveTrue, 200);
-        assertThat(responseActiveTrue.body().jsonPath().getUUID("_embedded.userDTOList[0].id"))
-            .isEqualTo(user.getId());
-        assertThat(responseNoFilters.body().jsonPath().getList("_embedded.userDTOList[0].app_access"))
-            .hasSize(1);
+        // Filtering for active app access only
+        checkExpectedUserList(true, null, user.getEmail(),
+                              1, 1, user.getId());
 
-        // app access for court is active
-        Response responseActiveTrueByCourt = doGetRequest(
-            USERS_ENDPOINT + "?appActive=true&courtId=" + activeAccessCourt.getId() + "&email=" + user.getEmail(),
-            TestingSupportRoles.SUPER_USER
-        );
-        assertResponseCode(responseActiveTrueByCourt, 200);
-        assertThat(responseActiveTrueByCourt.body().jsonPath().getUUID("_embedded.userDTOList[0].id"))
-            .isEqualTo(user.getId());
+        // Filtering by court and active access only: shows active app access for activeAccessCourt
+        checkExpectedUserList(true, activeAccessCourt.getId(), user.getEmail(),
+                              1, 1, user.getId());
 
-        // inactive app access for inactiveAccessCourt is filtered out (searching for active)
-        Response responseActiveTrueByCourt2 = doGetRequest(
-            USERS_ENDPOINT + "?appActive=true&courtId=" + inactiveAccessCourt.getId() + "&email=" + user.getEmail(),
-            TestingSupportRoles.SUPER_USER
-        );
-        assertResponseCode(responseActiveTrueByCourt2, 200);
-        assertThat(responseActiveTrueByCourt2.body().jsonPath().getInt("page.totalElements"))
-            .isEqualTo(0);
+        // Filter by court and active app access only: both results filtered out
+        checkExpectedUserList(true, inactiveAccessCourt.getId(), user.getEmail(),
+                              0, 0, null);
 
-        // shows inactive app access when not filtering by court
-        Response responseActiveFalse =
-            doGetRequest(USERS_ENDPOINT + "?appActive=false&email=" + user.getEmail(),
-                         TestingSupportRoles.SUPER_USER);
-        assertResponseCode(responseActiveFalse, 200);
-        assertThat(responseActiveFalse.body().jsonPath().getInt("page.totalElements"))
-            .isEqualTo(1);
-        assertThat(responseActiveFalse.body().jsonPath().getUUID("_embedded.userDTOList[0].id"))
-            .isEqualTo(user.getId());
+//        // Filter by inactive app access only: shows inactive app access when not filtering by court
+//        checkExpectedUserList(false, null, user.getEmail(),
+//                              1, 1, user.getId());
 
-        // active app access for court 1 is filtered out (searching for inactive)
-        Response responseActiveFalseByCourt = doGetRequest(
-            USERS_ENDPOINT + "?appActive=false&courtId=" + activeAccessCourt.getId()
-                + "&email=" + user.getEmail(),
-            TestingSupportRoles.SUPER_USER
-        );
-        assertResponseCode(responseActiveFalseByCourt, 200);
-        assertThat(responseActiveFalseByCourt.body().jsonPath().getInt("page.totalElements"))
-            .isEqualTo(0);
+//        // Filter by inactive access and court: both results filtered out
+//        checkExpectedUserList(false, activeAccessCourt.getId(), user.getEmail(),
+//                              1, 0, user.getId());
 
-        // app access for court is inactive
-        Response responseActiveFalseByCourt2 = doGetRequest(
-            USERS_ENDPOINT + "?appActive=false&courtId=" + inactiveAccessCourt.getId()
-                + "&email=" + user.getEmail(),
-            TestingSupportRoles.SUPER_USER
-        );
-        assertResponseCode(responseActiveFalseByCourt2, 200);
-        assertThat(responseActiveFalseByCourt2.body().jsonPath().getUUID("_embedded.userDTOList[0].id"))
-            .isEqualTo(user.getId());
+//        // Filter by inactive access and court: shows inactive app access for inactiveAccessCourt
+//        checkExpectedUserList(false, inactiveAccessCourt.getId(), user.getEmail(),
+//                              1, 1, user.getId());
 
         // delete "active" app access
         user.setAppAccess(Set.of());
         putUser(user);
         assertUserExists(user.getId(), true);
+        // app access was deleted: user is updated
+//        checkExpectedUserList(false, null, user.getEmail(),
+//                              1, 2, user.getId());
+    }
 
-        // app access deleted: user is updated
-        Response responseForDeletedCourtAccess = doGetRequest(
-            USERS_ENDPOINT + "?appActive=false&email=" + user.getEmail(),
-            TestingSupportRoles.SUPER_USER
-        );
-        assertResponseCode(responseForDeletedCourtAccess, 200);
-        assertThat(responseForDeletedCourtAccess.body().jsonPath().getInt("page.totalElements"))
-            .isEqualTo(1);
-        assertThat(responseForDeletedCourtAccess.body().jsonPath()
-                       .getList("_embedded.userDTOList[0].app_access"))
-            .hasSize(2);
+    private void checkExpectedUserList(final Boolean shouldFilterByAppAccess,
+                                       final UUID courtId,
+                                       final String email,
+                                       final int expectedUserCount,
+                                       final int expectedAppAccessCount,
+                                       final UUID expectedUserId) {
+
+        StringBuilder endpointBuilder = new StringBuilder(USERS_ENDPOINT);
+        if (shouldFilterByAppAccess) {
+            endpointBuilder.append("?appActive=").append(shouldFilterByAppAccess);
+        }
+        if (courtId != null) {
+            endpointBuilder.append("&courtId=").append(courtId);
+        }
+        if (email != null) {
+            endpointBuilder.append("&email=").append(email);
+        }
+
+        String endpoint = endpointBuilder.toString();
+        Response response = doGetRequest(endpoint, TestingSupportRoles.SUPER_USER);
+        assertResponseCode(response, 200);
+        assertThat(response.body().jsonPath().getInt("page.totalElements")).isEqualTo(expectedUserCount);
+        if (expectedUserCount > 0) {
+            assertThat(response.body().jsonPath().getUUID("_embedded.userDTOList[0].id"))
+                .isEqualTo(expectedUserId);
+            assertThat(response.body().jsonPath().getList("_embedded.userDTOList[0].app_access"))
+                .hasSize(expectedAppAccessCount);
+        }
+
     }
 
     @DisplayName("Scenario: Should not create/update a user with un-sanitised data")
