@@ -53,9 +53,7 @@ public class BookingService {
     private final ShareBookingService shareBookingService;
     private final CaseService caseService;
 
-
     private final boolean rtmpsSuffixEnabled;
-    private final boolean enableMigratedData;
 
     @Autowired
     public BookingService(final BookingRepository bookingRepository,
@@ -65,8 +63,7 @@ public class BookingService {
                           final ShareBookingService shareBookingService,
                           @Lazy CaseService caseService,
                           @Value("${mediakind.rtmpsSuffixEnabled:false}")
-                              boolean rtmpsSuffixEnabled,
-                          @Value("${migration.enableMigratedData:false}") boolean enableMigratedData) {
+                              boolean rtmpsSuffixEnabled) {
         this.bookingRepository = bookingRepository;
         this.participantRepository = participantRepository;
         this.caseRepository = caseRepository;
@@ -74,7 +71,6 @@ public class BookingService {
         this.shareBookingService = shareBookingService;
         this.caseService = caseService;
         this.rtmpsSuffixEnabled = rtmpsSuffixEnabled;
-        this.enableMigratedData = enableMigratedData;
     }
 
     @PreAuthorize("@authorisationService.hasBookingAccess(authentication, #id)")
@@ -126,7 +122,6 @@ public class BookingService {
                 hasRecordings,
                 statuses,
                 notStatuses,
-                enableMigratedData || auth.hasRole("ROLE_SUPER_USER"),
                 pageable
             )
             .map(b -> new BookingDTO(b, rtmpsSuffixEnabled));
