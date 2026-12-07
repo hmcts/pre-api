@@ -10,9 +10,12 @@ import uk.gov.hmcts.reform.preapi.media.MediaKindClient;
 import uk.gov.hmcts.reform.preapi.media.MediaKindManagementClient;
 import uk.gov.hmcts.reform.preapi.repositories.RecordingRepository;
 
-import java.util.Locale;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+
+import static uk.gov.hmcts.reform.preapi.utils.ExceptionUtils.classify;
+import static uk.gov.hmcts.reform.preapi.utils.ExceptionUtils.message;
 
 @Component
 @Slf4j
@@ -66,7 +69,7 @@ public class MediaKindAvailabilityMonitor {
                     READY_ENDPOINT,
                     durationMs,
                     classify(readyEx),
-                    exceptionMessage(readyEx),
+                    message(readyEx),
                     readyEx);
         }
 
@@ -79,7 +82,7 @@ public class MediaKindAvailabilityMonitor {
         } catch (Exception profileEx) {
             long durationMs = System.currentTimeMillis() - profileStart;
             log.error("MK.IO profile fallback failed. checkId={} endpoint={} durationMs={} failureType={} error={}",
-                    checkId, PROFILE_ENDPOINT, durationMs, classify(profileEx), exceptionMessage(profileEx),
+                    checkId, PROFILE_ENDPOINT, durationMs, classify(profileEx), message(profileEx),
                     profileEx);
         }
     }
@@ -94,7 +97,7 @@ public class MediaKindAvailabilityMonitor {
         } catch (Exception assetsEx) {
             long durationMs = System.currentTimeMillis() - assetsStart;
             log.error("MK.IO assets health check failed. checkId={} endpoint={} durationMs={} failureType={} error={}",
-                    checkId, ASSETS_ENDPOINT, durationMs, classify(assetsEx), exceptionMessage(assetsEx), assetsEx);
+                    checkId, ASSETS_ENDPOINT, durationMs, classify(assetsEx), message(assetsEx), assetsEx);
         }
     }
 
@@ -103,7 +106,7 @@ public class MediaKindAvailabilityMonitor {
 
         try {
             Optional<UUID> recordingId = recordingRepository
-                    .findRecordingIdsByCourtId(testCourtId, PageRequest.of(0, 1))
+                    .findRecordingIdsByCourtId(testCourtId, Duration.ofMinutes(10), PageRequest.of(0, 1))
                     .stream()
                     .findFirst();
 
@@ -132,27 +135,8 @@ public class MediaKindAvailabilityMonitor {
                     testCourtId,
                     durationMs,
                     classify(vodEx),
-                    exceptionMessage(vodEx),
+                    message(vodEx),
                     vodEx);
         }
-    }
-
-    private String classify(Exception ex) {
-        String simpleName = ex.getClass().getSimpleName().toLowerCase(Locale.ROOT);
-
-        if (simpleName.contains("timeout")) {
-            return "timeout";
-        }
-        if (simpleName.contains("connect") || simpleName.contains("socket") || simpleName.contains("unknownhost")) {
-            return "connection";
-        }
-        if (simpleName.contains("feign")) {
-            return "http_error";
-        }
-        return "unexpected_error";
-    }
-
-    private String exceptionMessage(Exception ex) {
-        return ex.getMessage() == null ? "<no exception message>" : ex.getMessage();
     }
 }
