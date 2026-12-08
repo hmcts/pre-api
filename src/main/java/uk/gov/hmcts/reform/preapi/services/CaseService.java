@@ -2,7 +2,6 @@ package uk.gov.hmcts.reform.preapi.services;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -61,8 +60,6 @@ public class CaseService {
     private final EmailServiceFactory emailServiceFactory;
     private final EditRequestRepository editRequestRepository;
 
-    private final boolean enableMigratedData;
-
     @Autowired
     public CaseService(final CaseRepository caseRepository,
                        final CourtRepository courtRepository,
@@ -71,8 +68,7 @@ public class CaseService {
                        final ShareBookingService shareBookingService,
                        @Lazy final BookingRepository bookingRepository,
                        final EmailServiceFactory emailServiceFactory,
-                       final EditRequestRepository editRequestRepository,
-                       @Value("${migration.enableMigratedData:false}") final boolean enableMigratedData) {
+                       final EditRequestRepository editRequestRepository) {
         this.caseRepository = caseRepository;
         this.courtRepository = courtRepository;
         this.participantRepository = participantRepository;
@@ -81,7 +77,6 @@ public class CaseService {
         this.bookingRepository = bookingRepository;
         this.emailServiceFactory = emailServiceFactory;
         this.editRequestRepository = editRequestRepository;
-        this.enableMigratedData = enableMigratedData;
     }
 
     @Transactional
@@ -112,7 +107,6 @@ public class CaseService {
                 courtId,
                 includeDeleted,
                 authorisedCourt,
-                enableMigratedData || auth.hasRole("ROLE_SUPER_USER"),
                 pageable
             )
             .map(CaseDTO::new);

@@ -1,17 +1,11 @@
 package uk.gov.hmcts.reform.preapi.services;
 
-import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.test.context.TestPropertySource;
-import uk.gov.hmcts.reform.preapi.dto.CaseDTO;
 import uk.gov.hmcts.reform.preapi.dto.CreateCaseDTO;
 import uk.gov.hmcts.reform.preapi.dto.CreateParticipantDTO;
 import uk.gov.hmcts.reform.preapi.dto.ParticipantDTO;
@@ -499,139 +493,5 @@ class CaseServiceIT extends IntegrationTestBase {
         upsertCaseDto.setClosedAt(Timestamp.from(Instant.now()));
 
         caseService.upsert(upsertCaseDto);
-    }
-
-    @Nested
-    @TestPropertySource(properties = "migration.enableMigratedData=false")
-    class WithMigratedDataDisabled {
-        @Autowired
-        private CaseService caseService;
-
-        @Autowired
-        protected EntityManager entityManager;
-
-        @AfterEach
-        void tearDown() {
-            try {
-                entityManager.clear();
-                entityManager.flush();
-            } catch (Exception ignored) {
-                // ignored
-            }
-        }
-
-        @Test
-        @Transactional
-        void searchCasesDisableMigratedDataToggleNonSuperUser() {
-            mockNonAdminUser();
-
-            Court court = HelperFactory.createCourt(CourtType.CROWN, "Example Court", "1234");
-            entityManager.persist(court);
-            Case aCase1 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase1.setOrigin(RecordingOrigin.PRE);
-            entityManager.persist(aCase1);
-            Case aCase2 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase2.setOrigin(RecordingOrigin.VODAFONE);
-            entityManager.persist(aCase2);
-            entityManager.flush();
-
-            Page<CaseDTO> results = caseService.searchBy(null, null, false, null);
-
-            assertThat(results.getTotalElements()).isEqualTo(1);
-            CaseDTO foundCase = results.getContent().getFirst();
-            assertThat(foundCase.getId()).isEqualTo(aCase1.getId());
-            assertThat(foundCase.getOrigin()).isEqualTo(RecordingOrigin.PRE);
-        }
-
-        @Test
-        @Transactional
-        void searchCasesDisableMigratedDataToggleSuperUser() {
-            mockAdminUser();
-
-            Court court = HelperFactory.createCourt(CourtType.CROWN, "Example Court", "1234");
-            entityManager.persist(court);
-            Case aCase1 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase1.setOrigin(RecordingOrigin.PRE);
-            entityManager.persist(aCase1);
-            Case aCase2 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase2.setOrigin(RecordingOrigin.VODAFONE);
-            entityManager.persist(aCase2);
-            entityManager.flush();
-
-            Page<CaseDTO> results = caseService.searchBy(null, null, false, null);
-
-            assertThat(results.getTotalElements()).isEqualTo(2);
-            assertTrue(results.getContent().stream()
-                           .map(CaseDTO::getId)
-                           .anyMatch(caseId -> caseId.equals(aCase1.getId())));
-            assertTrue(results.getContent().stream()
-                           .map(CaseDTO::getId)
-                           .anyMatch(caseId -> caseId.equals(aCase2.getId())));
-        }
-    }
-
-    @Nested
-    @TestPropertySource(properties = "migration.enableMigratedData=true")
-    class WithMigratedDataEnabled {
-        @Autowired
-        private CaseService caseService;
-
-        @Autowired
-        protected EntityManager entityManager;
-
-        @AfterEach
-        void tearDown() {
-            try {
-                entityManager.clear();
-                entityManager.flush();
-            } catch (Exception ignored) {
-                // ignored
-            }
-        }
-
-        @Test
-        @Transactional
-        void searchCasesEnableMigratedDataToggleNonSuperUser() {
-            mockNonAdminUser();
-
-            Court court = HelperFactory.createCourt(CourtType.CROWN, "Example Court", "1234");
-            entityManager.persist(court);
-            Case aCase1 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase1.setOrigin(RecordingOrigin.PRE);
-            entityManager.persist(aCase1);
-            Case aCase2 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase2.setOrigin(RecordingOrigin.VODAFONE);
-            entityManager.persist(aCase2);
-            entityManager.flush();
-
-            Page<CaseDTO> results = caseService.searchBy(null, null, false, null);
-
-            assertThat(results.getTotalElements()).isEqualTo(2);
-            assertTrue(results.getContent().stream()
-                           .map(CaseDTO::getId)
-                           .anyMatch(caseId -> caseId.equals(aCase1.getId())));
-            assertTrue(results.getContent().stream()
-                           .map(CaseDTO::getId)
-                           .anyMatch(caseId -> caseId.equals(aCase2.getId())));
-        }
-
-        @Test
-        @Transactional
-        void searchCasesEnableMigratedDataToggleSuperUser() {
-            mockAdminUser();
-
-            Court court = HelperFactory.createCourt(CourtType.CROWN, "Example Court", "1234");
-            entityManager.persist(court);
-            Case aCase1 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase1.setOrigin(RecordingOrigin.PRE);
-            entityManager.persist(aCase1);
-            Case aCase2 = HelperFactory.createCase(court, "CASE12345", true, null);
-            aCase2.setOrigin(RecordingOrigin.VODAFONE);
-            entityManager.persist(aCase2);
-            entityManager.flush();
-
-            Page<CaseDTO> results = caseService.searchBy(null, null, false, null);
-            assertThat(results.getTotalElements()).isEqualTo(2);
-        }
     }
 }
