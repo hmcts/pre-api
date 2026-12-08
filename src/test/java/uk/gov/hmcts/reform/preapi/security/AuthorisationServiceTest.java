@@ -936,9 +936,8 @@ public class AuthorisationServiceTest {
     }
 
     @Test
-    @DisplayName(
-        "Should not grant access if booking is for VODAFONE, the user is not super user and migration data disabled")
-    void hasBookingAccessVodafoneNotSuperUserMigratedDataDisabled() {
+    @DisplayName("Should grant access if booking is for VODAFONE")
+    void hasBookingAccessVodafoneNotSuperUser() {
         var booking = new Booking();
         var id = UUID.randomUUID();
         booking.setId(id);
@@ -951,49 +950,12 @@ public class AuthorisationServiceTest {
         when(bookingRepository.findById(id)).thenReturn(Optional.of(booking));
         when(authenticationUser.getSharedBookings()).thenReturn(List.of(id));
 
-        assertFalse(authorisationService.hasBookingAccess(authenticationUser, id));
-    }
-
-    @Test
-    @DisplayName("Should grant access if booking is for VODAFONE and migration data enabled")
-    void hasBookingAccessVodafoneNotSuperUserMigratedDataEnabled() {
-        var booking = new Booking();
-        var id = UUID.randomUUID();
-        booking.setId(id);
-        var aCase = new Case();
-        aCase.setOrigin(RecordingOrigin.VODAFONE);
-        booking.setCaseId(aCase);
-
-        when(authenticationUser.isAdmin()).thenReturn(false);
-        when(authenticationUser.isPortalUser()).thenReturn(true);
-        when(bookingRepository.findById(id)).thenReturn(Optional.of(booking));
-        when(authenticationUser.getSharedBookings()).thenReturn(List.of(id));
-
-        AuthorisationService authService = createAuthorisationServiceWithToggle(true);
+        AuthorisationService authService = createAuthorisationServiceWithToggle();
         assertTrue(authService.hasBookingAccess(authenticationUser, id));
     }
 
     @Test
-    @DisplayName("Should grant access if booking is for VODAFONE, the user is super user and migration data disabled")
-    void hasBookingAccessVodafoneIsSuperUserMigratedDataEnabled() {
-        var booking = new Booking();
-        var id = UUID.randomUUID();
-        booking.setId(id);
-        var aCase = new Case();
-        aCase.setOrigin(RecordingOrigin.VODAFONE);
-        booking.setCaseId(aCase);
-
-        when(authenticationUser.isAdmin()).thenReturn(true);
-        when(authenticationUser.hasRole("ROLE_SUPER_USER")).thenReturn(true);
-        when(authenticationUser.isPortalUser()).thenReturn(true);
-        when(bookingRepository.findById(id)).thenReturn(Optional.of(booking));
-        when(authenticationUser.getSharedBookings()).thenReturn(List.of(id));
-
-        assertTrue(authorisationService.hasBookingAccess(authenticationUser, id));
-    }
-
-    @Test
-    void hasCaseAccessVodafoneMigratedDataEnabled() {
+    void hasCaseAccessVodafone() {
         UUID caseId = UUID.randomUUID();
         Case caseEntity = new Case();
         caseEntity.setId(caseId);
@@ -1006,57 +968,8 @@ public class AuthorisationServiceTest {
         when(authenticationUser.isAdmin()).thenReturn(true);
         when(authenticationUser.getCourtId()).thenReturn(court.getId());
 
-        AuthorisationService service = createAuthorisationServiceWithToggle(true);
+        AuthorisationService service = createAuthorisationServiceWithToggle();
         assertTrue(service.hasCaseAccess(authenticationUser, caseId));
-    }
-
-    @Test
-    void hasCaseAccessNotSuperUserMigratedDataDisabled() {
-        UUID caseId = UUID.randomUUID();
-        Case caseEntity = new Case();
-        caseEntity.setId(caseId);
-        caseEntity.setOrigin(RecordingOrigin.VODAFONE);
-        Court court = new Court();
-        court.setId(UUID.randomUUID());
-        caseEntity.setCourt(court);
-
-        when(caseRepository.findById(caseId)).thenReturn(Optional.of(caseEntity));
-        when(authenticationUser.getCourtId()).thenReturn(caseEntity.getCourt().getId());
-        when(authenticationUser.hasRole("ROLE_SUPER_USER")).thenReturn(false);
-
-        assertFalse(authorisationService.hasCaseAccess(authenticationUser, caseId));
-    }
-
-    @Test
-    void hasCaseAccessNotSuperUserMigratedDataDisabledVodafoneVisible() {
-        UUID caseId = UUID.randomUUID();
-        Case caseEntity = new Case();
-        caseEntity.setId(caseId);
-        caseEntity.setOrigin(RecordingOrigin.VODAFONE_VISIBLE);
-        Court court = new Court();
-        court.setId(UUID.randomUUID());
-        caseEntity.setCourt(court);
-
-        when(caseRepository.findById(caseId)).thenReturn(Optional.of(caseEntity));
-        when(authenticationUser.getCourtId()).thenReturn(caseEntity.getCourt().getId());
-        when(authenticationUser.hasRole("ROLE_SUPER_USER")).thenReturn(false);
-
-        assertTrue(authorisationService.hasCaseAccess(authenticationUser, caseId));
-    }
-
-    @Test
-    void canViewVodafoneDataTrueIsSuperUserMigratedDataDisabled() {
-        when(authenticationUser.hasRole("ROLE_SUPER_USER")).thenReturn(false);
-        AuthorisationService service = createAuthorisationServiceWithToggle(true);
-
-        assertTrue(service.canViewVodafoneData(authenticationUser));
-    }
-
-    @Test
-    void canViewVodafoneDataFalseIsNotSuperUserMigratedDataDisabled() {
-        when(authenticationUser.hasRole("ROLE_SUPER_USER")).thenReturn(false);
-
-        assertFalse(authorisationService.canViewVodafoneData(authenticationUser));
     }
 
     @Test
@@ -1068,7 +981,7 @@ public class AuthorisationServiceTest {
         assertFalse(authorisationService.canViewDeleted(authenticationUser));
     }
 
-    private AuthorisationService createAuthorisationServiceWithToggle(boolean enableMigratedData) {
+    private AuthorisationService createAuthorisationServiceWithToggle() {
         return new AuthorisationService(
             bookingRepository,
             caseRepository,
@@ -1076,7 +989,6 @@ public class AuthorisationServiceTest {
             captureSessionRepository,
             recordingRepository,
             editRequestRepository,
-            enableMigratedData,
             true
         );
     }
