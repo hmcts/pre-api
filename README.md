@@ -473,6 +473,12 @@ database instead.
   - kubectl: brew install kubectl
   - kubelogin: brew install Azure/kubelogin/kubelogin
 
+
+If you see `bash: line 5: POSTGRES_PASSWORD: unbound variable`, it means it can't find the password:
+1. Find the default postgres password from hmcts/chart-java
+   https://github.com/hmcts/chart-java/blob/master/java/values.yaml#L61
+2. Replace this line `export PGPASSWORD="\$POSTGRES_PASSWORD"` with `export PGPASSWORD="[password from chart-java]"`
+
 #### Running the script
 
 - Change directory to the script location:
@@ -486,6 +492,7 @@ cd docker/database/local
 ```bash
 bash load_data_into_pr_db.sh [PR_NUMBER e.g. pr-1234]
 ```
+
 
 #### Helpful notes
 
