@@ -48,7 +48,7 @@ module "pre_api" {
   product_id            = module.pre_product[0].product_id
   path                  = "pre-api"
   service_url           = local.apim_service_url
-  swagger_url           = file("../infrastructure/specs/pre-api.json")
+  swagger_url           = file("${path.module}/specs/pre-api.json")
   content_format        = "openapi+json"
   protocols             = ["http", "https"]
   subscription_required = true
@@ -177,7 +177,7 @@ module "pre_api_b2c" {
   product_id            = module.pre_b2c_product.product_id
   path                  = "pre-api-b2c"
   service_url           = local.apim_service_url
-  swagger_url           = file("../infrastructure/specs/b2c-api.json")
+  swagger_url           = file("${path.module}/specs/b2c-api.json")
   content_format        = "openapi+json"
   protocols             = ["http", "https"]
   subscription_required = false
