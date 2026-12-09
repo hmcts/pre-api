@@ -11,6 +11,7 @@ import uk.gov.hmcts.reform.preapi.controllers.params.SearchRecordings;
 import uk.gov.hmcts.reform.preapi.entities.CaptureSession;
 import uk.gov.hmcts.reform.preapi.entities.Recording;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -254,4 +255,18 @@ public interface RecordingRepository extends JpaRepository<Recording, UUID> {
     List<Recording> findVodafoneOriginalRecordingsWhereReencodedVersionExists();
 
     List<Recording> findRecordingsByDeletedAtIsNotNullAndVfOriginalNowReencodedIsTrue();
+
+    @Query("""
+        SELECT r.id
+        FROM Recording r
+        WHERE r.captureSession.booking.caseId.court.id = :courtId
+          AND r.deletedAt IS NULL
+          AND r.duration <= :maximumDuration
+        ORDER BY r.createdAt DESC
+        """)
+    List<UUID> findRecordingIdsByCourtId(
+        @Param("courtId") UUID courtId,
+        @Param("maximumDuration") Duration maximumDuration,
+        Pageable pageable
+    );
 }
