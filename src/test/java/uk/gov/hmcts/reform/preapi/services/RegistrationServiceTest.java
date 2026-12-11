@@ -235,7 +235,7 @@ class RegistrationServiceTest {
         when(properties.getOutputs()).thenReturn(jobOutputAssets);
         underTest.register(CAPTURE_SESSION_ID, true);
 
-        verify(mediaService, times(1))
+        verify(mediaService, times(0))
             .getJobFromPartialName(MediaKind.ENCODE_FROM_INGEST_TRANSFORM, LIVE_EVENT_ID);
         verify(mediaService, times(1))
             .verifyLiveEventIsFinished(LIVE_EVENT_ID);
@@ -255,8 +255,6 @@ class RegistrationServiceTest {
             .thenReturn(new PageImpl<>(List.of(recording1, recording2)));
         underTest.register(CAPTURE_SESSION_ID, true);
 
-        verify(mediaService, times(1))
-            .getJobFromPartialName(MediaKind.ENCODE_FROM_INGEST_TRANSFORM, LIVE_EVENT_ID);
         verify(mediaService, times(1))
             .verifyLiveEventIsFinished(LIVE_EVENT_ID);
         verify(mediaService, times(1)).reprocessCaptureSession(any(), any(), any());
@@ -389,6 +387,23 @@ class RegistrationServiceTest {
         assertThrows(
             ResourceInWrongStateException.class,
             () -> underTest.register(CAPTURE_SESSION_ID, true));
+    }
+
+    @Test
+    @DisplayName("Should reprocess if ingest job not found")
+    void testShouldReprocessIfIngestJobNotFound() throws InterruptedException {
+        when(mediaService.getJobFromPartialName(MediaKind.ENCODE_FROM_INGEST_TRANSFORM, LIVE_EVENT_ID))
+            .thenThrow(NotFoundException.class);
+
+        underTest.register(CAPTURE_SESSION_ID, false);
+
+        verify(mediaService, times(1))
+            .getJobFromPartialName(MediaKind.ENCODE_FROM_INGEST_TRANSFORM, LIVE_EVENT_ID);
+        verify(mediaService, times(1))
+            .verifyLiveEventIsFinished(LIVE_EVENT_ID);
+
+        verify(mediaService, times(1))
+            .reprocessCaptureSession(eq(captureSessionDTO), any(UUID.class), eq(LIVE_EVENT_ID));
     }
 
 }
