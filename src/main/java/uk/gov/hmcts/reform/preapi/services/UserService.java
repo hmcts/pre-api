@@ -33,7 +33,9 @@ import uk.gov.hmcts.reform.preapi.repositories.UserRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -369,5 +371,9 @@ public class UserService {
     @Transactional
     public void resetAppAccessIdsForUserId(UUID userId) {
         appAccessService.resetAppAccessIDsForUserId(userId);
+    }
+
+    public Map<UUID, String> getAllUsersMap() {
+        return userRepository.findIdAndNameWhereDeletedAtIsNull();
     }
 }

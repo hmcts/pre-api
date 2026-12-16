@@ -39,6 +39,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -1565,6 +1566,43 @@ class UserServiceTest {
         appAccess.setRole(mock(Role.class));
         when(mockUserReturnedFromDB.getAppAccess()).thenReturn(Set.of(appAccess));
         assertThat(userService.getUsersWithLatestAccessForCourt(court.getId())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Should get map of user IDs and names")
+    void getUserIdNameMap_returnsMapOfUserIdsAndNames() {
+        User user1 = new User();
+        user1.setId(UUID.randomUUID());
+        user1.setFirstName("John");
+        user1.setLastName("Doe");
+
+        User user2 = new User();
+        user2.setId(UUID.randomUUID());
+        user2.setFirstName("Jane");
+        user2.setLastName("Smith");
+
+        when(userRepository.findIdAndNameWhereDeletedAtIsNull())
+            .thenReturn(Map.of(user1.getId(), "John Doe", user2.getId(), "Jane Smith"));
+
+        Map<UUID, String> result = userService.getAllUsersMap();
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(user1.getId())).isEqualTo("John Doe");
+        assertThat(result.get(user2.getId())).isEqualTo("Jane Smith");
+
+        verify(userRepository, times(1)).findIdAndNameWhereDeletedAtIsNull();
+    }
+
+    @Test
+    @DisplayName("Should get empty map of user IDs and names when no users exist")
+    void getUserIdNameMap_returnsEmptyMap() {
+        when(userRepository.findIdAndNameWhereDeletedAtIsNull()).thenReturn(Map.of());
+
+        Map<UUID, String> result = userService.getAllUsersMap();
+
+        assertThat(result).hasSize(0);
+
+        verify(userRepository, times(1)).findIdAndNameWhereDeletedAtIsNull();
     }
 
 }

@@ -213,6 +213,35 @@ class UserControllerFT extends FunctionalTestBase {
         assertUserExists(dto.getId(), true);
     }
 
+    @DisplayName("Scenario: Get list of not-deleted users")
+    @Test
+    void shouldGetListOfNotDeletedUsers() throws JsonProcessingException {
+        CreateUserDTO notDeletedUser = createUserDto();
+        Response createResponse = putUser(notDeletedUser);
+        assertResponseCode(createResponse, 201);
+        assertUserExists(notDeletedUser.getId(), true);
+
+        CreateUserDTO deletedUser = createUserDto();
+        Response createResponse2 = putUser(deletedUser);
+        assertResponseCode(createResponse2, 201);
+        assertUserExists(deletedUser.getId(), true);
+
+        Response deleteResponse = doDeleteRequest(USERS_ENDPOINT + "/" + deletedUser.getId(),
+                                                  TestingSupportRoles.SUPER_USER);
+        assertResponseCode(deleteResponse, 200);
+        assertUserExists(deletedUser.getId(), false);
+
+        Response getUserListResponse = doGetRequest(USERS_ENDPOINT + "/all-users-list",
+                                                    TestingSupportRoles.LEVEL_2);
+
+        assertResponseCode( getUserListResponse, 200);
+        assertThat(getUserListResponse.body().jsonPath().getMap("$"))
+            .containsEntry(notDeletedUser.getId().toString(),
+                           notDeletedUser.getFirstName() + " " + notDeletedUser.getLastName())
+            .doesNotContainKey(deletedUser.getId().toString());
+
+    }
+
     @DisplayName("Get user by email (ignore case)")
     @Test
     void userByEmailIgnoreCase() throws JsonProcessingException {
