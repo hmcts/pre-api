@@ -234,7 +234,7 @@ class UserControllerFT extends FunctionalTestBase {
         Response getUserListResponse = doGetRequest(USERS_ENDPOINT + "/all-users-list",
                                                     TestingSupportRoles.LEVEL_2);
 
-        assertResponseCode( getUserListResponse, 200);
+        assertResponseCode(getUserListResponse, 200);
         assertThat(getUserListResponse.body().jsonPath().getMap("$"))
             .containsEntry(notDeletedUser.getId().toString(),
                            notDeletedUser.getFirstName() + " " + notDeletedUser.getLastName())
