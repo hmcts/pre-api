@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import uk.gov.hmcts.reform.preapi.entities.User;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -117,4 +118,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         AND u.deletedAt IS NULL
         """)
     Page<User> findPortalUsersWithCjsmEmail(Pageable pageable);
+
+    @Query("""
+        SELECT u.id, SELECT (u.firstName || ' ' || u.lastName) FROM User u
+        WHERE u.deletedAt IS NULL
+        """)
+    Map<UUID, String> findIdAndNameWhereDeletedAtIsNull();
 }
