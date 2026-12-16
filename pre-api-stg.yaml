@@ -5344,6 +5344,29 @@ paths:
       summary: Create or Update a User Access At Court Level
       tags:
         - user-controller
+  /users/all-users-list:
+    get:
+      operationId: getAllUsersList
+      parameters:
+        - description: The User Id of the User making the request
+          format: uuid
+          in: header
+          name: X-User-Id
+          required: false
+          type: string
+          x-example: 123e4567-e89b-12d3-a456-426614174000
+      produces:
+        - application/octet-stream
+      responses:
+        '200':
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get all users list
+      tags:
+        - user-controller
   '/users/by-court/{courtId}':
     get:
       operationId: getUserAccessByCourt
