@@ -49,7 +49,7 @@ public class UserDTO extends BaseUserDTO {
     private Map<TermsAndConditionsType, Boolean> termsAccepted;
 
     public UserDTO(User user, Set<TermsAndConditions> latestTermsAndConditions) {
-        this(user, null, latestTermsAndConditions);
+        this(user, true, latestTermsAndConditions);
     }
 
     public UserDTO(User user, Boolean filterAccess, Set<TermsAndConditions> latestTermsAndConditions) {
