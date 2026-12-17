@@ -7,7 +7,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -48,6 +50,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -1125,4 +1128,148 @@ class UserControllerTest {
         verifyNoMoreInteractions(userService);
     }
 
+    @DisplayName("Should return only active app access by default")
+    @Test
+    void getUserByIdFiltersActiveAppAccessByDefault() throws Exception {
+        var userId = UUID.randomUUID();
+        var mockUser = userWithActiveAndInactiveAccess(userId);
+
+        when(userService.findById(userId)).thenReturn(mockUser);
+
+        mockMvc.perform(get("/users/" + userId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.app_access.length()").value(1))
+            .andExpect(jsonPath("$.app_access[0].active").value(true));
+    }
+
+    @DisplayName("Should return only active app access when requested")
+    @Test
+    void getUserByIdFiltersActiveAppAccess() throws Exception {
+        var userId = UUID.randomUUID();
+        var mockUser = userWithActiveAndInactiveAccess(userId);
+
+        when(userService.findById(userId)).thenReturn(mockUser);
+
+        mockMvc.perform(get("/users/" + userId)
+                            .param("appAccessStatus", "ACTIVE"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.app_access.length()").value(1))
+            .andExpect(jsonPath("$.app_access[0].active").value(true));
+    }
+
+    @DisplayName("Should return only inactive app access when requested")
+    @Test
+    void getUserByIdFiltersInactiveAppAccess() throws Exception {
+        var userId = UUID.randomUUID();
+        var mockUser = userWithActiveAndInactiveAccess(userId);
+
+        when(userService.findById(userId)).thenReturn(mockUser);
+
+        mockMvc.perform(get("/users/" + userId)
+                            .param("appAccessStatus", "INACTIVE"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.app_access.length()").value(1))
+            .andExpect(jsonPath("$.app_access[0].active").value(false));
+    }
+
+    @DisplayName("Should return all app access when requested")
+    @Test
+    void getUserByIdReturnsAllAppAccess() throws Exception {
+        var userId = UUID.randomUUID();
+        var mockUser = userWithActiveAndInactiveAccess(userId);
+
+        when(userService.findById(userId)).thenReturn(mockUser);
+
+        mockMvc.perform(get("/users/" + userId)
+                            .param("appAccessStatus", "ALL"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.app_access.length()").value(2));
+    }
+
+    @DisplayName("Should preserve null app access")
+    @Test
+    void getUserByIdHandlesNullAppAccess() throws Exception {
+        var userId = UUID.randomUUID();
+        var mockUser = new UserDTO();
+        mockUser.setId(userId);
+        mockUser.setAppAccess(null);
+
+        when(userService.findById(userId)).thenReturn(mockUser);
+
+        mockMvc.perform(get("/users/" + userId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.app_access").value((Object) null));
+    }
+
+    @DisplayName("Should return 400 for an invalid app access status")
+    @Test
+    void getUserByIdRejectsInvalidAppAccessStatus() throws Exception {
+        var userId = UUID.randomUUID();
+
+        mockMvc.perform(get("/users/" + userId)
+                            .param("appAccessStatus", "UNKNOWN"))
+            .andExpect(status().isBadRequest());
+
+        verifyNoMoreInteractions(userService);
+    }
+
+    private UserDTO userWithActiveAndInactiveAccess(UUID userId) {
+        var activeAccess = mock(BaseAppAccessDTO.class);
+        var inactiveAccess = mock(BaseAppAccessDTO.class);
+
+        when(activeAccess.isActive()).thenReturn(true);
+        when(inactiveAccess.isActive()).thenReturn(false);
+
+        var user = new UserDTO();
+        user.setId(userId);
+        user.setAppAccess(List.of(activeAccess, inactiveAccess));
+        return user;
+    }
+
+    @DisplayName("Should filter app access returned by get users")
+    @ParameterizedTest
+    @MethodSource("appAccessStatusScenarios")
+    void getUsersFiltersAppAccess(
+        String appAccessStatus,
+        int expectedCount,
+        boolean expectedActive
+    ) throws Exception {
+        UserDTO user = userWithActiveAndInactiveAccess(UUID.randomUUID());
+        when(userService.findAllBy(any(), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(user)));
+
+        var result = mockMvc.perform(get("/users")
+            .param("appAccessStatus", appAccessStatus))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$._embedded.userDTOList[0].app_access.length()")
+            .value(expectedCount));
+
+        if (expectedCount == 1) {
+            result.andExpect(
+                jsonPath("$._embedded.userDTOList[0].app_access[0].active")
+                    .value(expectedActive)
+            );
+        }
+    }
+
+    private static Stream<Arguments> appAccessStatusScenarios() {
+        return Stream.of(
+            Arguments.of("ACTIVE", 1, true),
+            Arguments.of("INACTIVE", 1, false),
+            Arguments.of("ALL", 2, false)
+        );
+    }
+
+    @DisplayName("Should return only active app access by default when getting users")
+    @Test
+    void getUsersFiltersActiveAppAccessByDefault() throws Exception {
+        UserDTO user = userWithActiveAndInactiveAccess(UUID.randomUUID());
+        when(userService.findAllBy(any(), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(user)));
+
+        mockMvc.perform(get("/users"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$._embedded.userDTOList[0].app_access.length()").value(1))
+            .andExpect(jsonPath("$._embedded.userDTOList[0].app_access[0].active").value(true));
+    }
 }
