@@ -154,6 +154,23 @@ class UserDTOTest {
         assertThat(termsAccepted.get(TermsAndConditionsType.PORTAL)).isFalse();
     }
 
+
+    @Test
+    @DisplayName("UserDTO constructor filters out inactive app access records by default")
+    void userDtoFiltersOutInactiveAppAccessRecords() {
+        User userEntity = createUserEntity();
+        UserDTO userDto = new UserDTO(userEntity, null);
+
+        // Check that we have some inactive records to work with
+        assertThat(userEntity.getAppAccess().stream().filter(a -> !a.isActive()).toList()).hasSizeGreaterThan(0);
+
+        List<BaseAppAccessDTO> actualInactiveRecords = userDto.getAppAccess()
+            .stream()
+            .filter(a -> !a.isActive())
+            .toList();
+        assertThat(actualInactiveRecords).isEmpty();
+    }
+
     private User createUserEntity() {
         var user = HelperFactory.createUser("Example", "Person", "example@example.com", null, null, null);
 

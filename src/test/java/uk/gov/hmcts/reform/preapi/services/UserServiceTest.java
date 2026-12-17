@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -1567,4 +1568,58 @@ class UserServiceTest {
         assertThat(userService.getUsersWithLatestAccessForCourt(court.getId())).hasSize(1);
     }
 
+    @Test
+    void getUsersWithLatestAccessForCourt_returnsBothActiveAndInactiveAppAccessRecords() {
+        Court court = new Court();
+        court.setId(UUID.randomUUID());
+        when(courtRepository.existsById(court.getId())).thenReturn(true);
+
+        // User 1: has active app access in the court
+
+        User userWithActiveAppAccess = mock(User.class);
+
+        when(userWithActiveAppAccess.getId()).thenReturn(UUID.randomUUID());
+
+        Role role = new Role();
+        role.setName("Level 1");
+
+        AppAccess activeAccess = new AppAccess();
+        activeAccess.setCourt(court);
+        activeAccess.setRole(role);
+        activeAccess.setActive(true);
+        activeAccess.setLastAccess(Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")));
+
+        when(userWithActiveAppAccess.getAppAccess()).thenReturn(Set.of(activeAccess));
+
+        // User 2: has inactive app access in the court
+
+        User userWithInactiveAppAccess = mock(User.class);
+
+        when(userWithInactiveAppAccess.getId()).thenReturn(UUID.randomUUID());
+
+        AppAccess inactiveAccess = new AppAccess();
+        inactiveAccess.setCourt(court);
+        inactiveAccess.setRole(role);
+        inactiveAccess.setActive(false);
+        inactiveAccess.setLastAccess(Timestamp.from(Instant.parse("2026-02-01T00:00:00Z")));
+
+        when(userWithInactiveAppAccess.getAppAccess()).thenReturn(Set.of(inactiveAccess));
+
+        when(userRepository.findAllByCourtIdIs(court.getId()))
+            .thenReturn(List.of(userWithActiveAppAccess, userWithInactiveAppAccess));
+
+        List<UserDTO> users = userService.getUsersWithLatestAccessForCourt(court.getId());
+
+        assertThat(users)
+            .hasSize(2)
+            .allSatisfy(u -> assertThat(u.getAppAccess()).hasSize(1));
+
+        assertThat(users.stream()
+                       .collect(Collectors.toMap(
+                           UserDTO::getId,
+                           u -> u.getAppAccess().getFirst().isActive()
+                       )))
+            .containsEntry(userWithActiveAppAccess.getId(), true)
+            .containsEntry(userWithInactiveAppAccess.getId(), false);
+    }
 }
