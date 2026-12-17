@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.reform.preapi.controllers.base.PreApiController;
 import uk.gov.hmcts.reform.preapi.controllers.params.SearchUsers;
@@ -31,6 +32,7 @@ import uk.gov.hmcts.reform.preapi.dto.CreateUserDTO;
 import uk.gov.hmcts.reform.preapi.dto.UserDTO;
 import uk.gov.hmcts.reform.preapi.entities.Role;
 import uk.gov.hmcts.reform.preapi.enums.AccessType;
+import uk.gov.hmcts.reform.preapi.enums.AppAccessStatus;
 import uk.gov.hmcts.reform.preapi.enums.RoleType;
 import uk.gov.hmcts.reform.preapi.exception.BadRequestException;
 import uk.gov.hmcts.reform.preapi.exception.ForbiddenException;
@@ -66,9 +68,20 @@ public class UserController extends PreApiController {
 
     @GetMapping("/{userId}")
     @Operation(operationId = "getUserById", summary = "Get a User by Id")
+    @Parameter(
+        name = "appAccessStatus",
+        description = "Filter returned app access records",
+        schema = @Schema(
+            implementation = AppAccessStatus.class,
+            defaultValue = "ACTIVE"
+        )
+    )
     @PreAuthorize("hasAnyRole('ROLE_SUPER_USER', 'ROLE_LEVEL_1', 'ROLE_LEVEL_2', 'ROLE_LEVEL_3', 'ROLE_LEVEL_4')")
-    public ResponseEntity<UserDTO> getUserById(@PathVariable UUID userId) {
-        return ResponseEntity.ok(userService.findById(userId));
+    public ResponseEntity<UserDTO> getUserById(
+        @PathVariable UUID userId,
+        @RequestParam(defaultValue = "ACTIVE") AppAccessStatus appAccessStatus
+    ) {
+        return ResponseEntity.ok(filterAppAccess(userService.findById(userId), appAccessStatus));
     }
 
     @GetMapping
@@ -141,11 +154,21 @@ public class UserController extends PreApiController {
         schema = @Schema(implementation = Integer.class),
         example = "10"
     )
+    @Parameter(
+        name = "appAccessStatus",
+        description = "Filter app access records returned for each user",
+        schema = @Schema(
+            implementation = AppAccessStatus.class,
+            defaultValue = "ACTIVE"
+        )
+    )
     @PreAuthorize("hasAnyRole('ROLE_SUPER_USER', 'ROLE_LEVEL_1', 'ROLE_LEVEL_2', 'ROLE_LEVEL_3', 'ROLE_LEVEL_4')")
     public ResponseEntity<PagedModel<EntityModel<UserDTO>>> getUsers(
         @Parameter(hidden = true) @ModelAttribute SearchUsers params,
         @Parameter(hidden = true) Pageable pageable,
-        @Parameter(hidden = true) PagedResourcesAssembler<UserDTO> assembler
+        @Parameter(hidden = true) PagedResourcesAssembler<UserDTO> assembler,
+        @Parameter(hidden = true)
+        @RequestParam(defaultValue = "ACTIVE") AppAccessStatus appAccessStatus
     ) {
         Page<UserDTO> resultPage = userService.findAllBy(
             params,
@@ -157,7 +180,9 @@ public class UserController extends PreApiController {
             throw new RequestedPageOutOfRangeException(pageable.getPageNumber(), resultPage.getTotalPages());
         }
 
-        return ResponseEntity.ok(assembler.toModel(resultPage));
+        return ResponseEntity.ok(assembler.toModel(
+            resultPage.map(user -> filterAppAccess(user, appAccessStatus))
+        ));
     }
 
     @DeleteMapping("/duplicate-access")
@@ -274,5 +299,16 @@ public class UserController extends PreApiController {
     public ResponseEntity<Void> resetAppAccessIds(@PathVariable UUID userId) {
         userService.resetAppAccessIdsForUserId(userId);
         return ResponseEntity.ok().build();
+    }
+
+    private UserDTO filterAppAccess(UserDTO user, AppAccessStatus appAccessStatus) {
+        if (appAccessStatus != AppAccessStatus.ALL && user.getAppAccess() != null) {
+            boolean active = appAccessStatus == AppAccessStatus.ACTIVE;
+            user.setAppAccess(user.getAppAccess().stream()
+                              .filter(access -> access.isActive() == active)
+                              .toList());
+        }
+
+        return user;
     }
 }
