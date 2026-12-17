@@ -176,7 +176,7 @@ public class UserService {
             }
 
             // Override access set to only include the latest access for this court. Don't care about T&Cs.
-            UserDTO mappedUser = new UserDTO(user, null, null);
+            UserDTO mappedUser = new UserDTO(user, null,null);
             Optional<AppAccess> latestAccess = user.getAppAccess().stream()
                 .max(AppAccess.BY_ACTIVE_LAST_ACCESS_ROLE);
 
