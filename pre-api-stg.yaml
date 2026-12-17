@@ -5296,6 +5296,14 @@ paths:
           name: size
           type: integer
           x-example: 10
+        - description: Filter app access records returned for each user
+          enum:
+            - ACTIVE
+            - INACTIVE
+            - ALL
+          in: query
+          name: appAccessStatus
+          type: string
         - description: The User Id of the User making the request
           format: uuid
           in: header
@@ -5465,6 +5473,15 @@ paths:
           in: path
           name: userId
           required: true
+          type: string
+        - description: Filter returned app access records
+          enum:
+            - ACTIVE
+            - INACTIVE
+            - ALL
+          in: query
+          name: appAccessStatus
+          required: false
           type: string
         - description: The User Id of the User making the request
           format: uuid
