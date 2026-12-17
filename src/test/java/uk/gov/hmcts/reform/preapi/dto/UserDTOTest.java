@@ -164,7 +164,10 @@ class UserDTOTest {
         // Check that we have some inactive records to work with
         assertThat(userEntity.getAppAccess().stream().filter(a -> !a.isActive()).toList()).hasSizeGreaterThan(0);
 
-        List<BaseAppAccessDTO> actualInactiveRecords = userDto.getAppAccess().stream().filter(a -> !a.isActive()).toList();
+        List<BaseAppAccessDTO> actualInactiveRecords = userDto.getAppAccess()
+            .stream()
+            .filter(a -> !a.isActive())
+            .toList();
         assertThat(actualInactiveRecords).isEmpty();
     }
 
