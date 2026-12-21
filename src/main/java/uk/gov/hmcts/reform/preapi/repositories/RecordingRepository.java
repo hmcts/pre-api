@@ -11,6 +11,7 @@ import uk.gov.hmcts.reform.preapi.controllers.params.SearchRecordings;
 import uk.gov.hmcts.reform.preapi.entities.CaptureSession;
 import uk.gov.hmcts.reform.preapi.entities.Recording;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -38,8 +39,6 @@ public interface RecordingRepository extends JpaRepository<Recording, UUID> {
         SELECT r FROM Recording r
         WHERE (:includeDeleted = TRUE OR r.deletedAt IS NULL)
         AND (:includeReencodedRecordings = TRUE OR r.reencode = FALSE)
-        AND (:includeVodafone = TRUE
-            OR (r.captureSession.origin != 'VODAFONE' AND r.captureSession.booking.caseId.origin != 'VODAFONE'))
         AND (:#{#searchParams.authorisedBookings} IS NULL OR r.captureSession.booking.id IN :#{#searchParams.authorisedBookings})
         AND (:#{#searchParams.authorisedCourt} IS NULL OR r.captureSession.booking.caseId.court.id = :#{#searchParams.authorisedCourt})
         AND (:#{#searchParams.version} IS NULL OR r.version = :#{#searchParams.version})
@@ -103,7 +102,6 @@ public interface RecordingRepository extends JpaRepository<Recording, UUID> {
     Page<Recording> searchAllBy(
         @Param("searchParams") SearchRecordings searchParams,
         @Param("includeDeleted") boolean includeDeleted,
-        @Param("includeVodafone") boolean includeVodafone,
         @Param("includeReencodedRecordings") boolean includeReencodedRecordings,
         Pageable pageable
     );
@@ -257,4 +255,18 @@ public interface RecordingRepository extends JpaRepository<Recording, UUID> {
     List<Recording> findVodafoneOriginalRecordingsWhereReencodedVersionExists();
 
     List<Recording> findRecordingsByDeletedAtIsNotNullAndVfOriginalNowReencodedIsTrue();
+
+    @Query("""
+        SELECT r.id
+        FROM Recording r
+        WHERE r.captureSession.booking.caseId.court.id = :courtId
+          AND r.deletedAt IS NULL
+          AND r.duration <= :maximumDuration
+        ORDER BY r.createdAt DESC
+        """)
+    List<UUID> findRecordingIdsByCourtId(
+        @Param("courtId") UUID courtId,
+        @Param("maximumDuration") Duration maximumDuration,
+        Pageable pageable
+    );
 }

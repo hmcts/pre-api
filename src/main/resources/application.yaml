@@ -111,6 +111,11 @@ mediakind:
   location: ${MEDIA_KIND_LOCATION:uksouth-4}
   streaming-endpoint-advanced-settings-name: ${MEDIA_KIND_STREAMING_ENDPOINT_ADVANCED_SETTINGS_NAME:}
   rtmpsSuffixEnabled: ${RTMPS_SUFFIX_ENABLED:false}
+  management-api: ${MEDIA_KIND_MANAGEMENT_API:https://app.mk.io}
+  monitor:
+    enabled: ${MEDIAKIND_MONITOR_ENABLED:false}
+    ready-interval-ms: ${MEDIAKIND_READY_MONITOR_INTERVAL_MS:30000}
+    test-court-id: ${MEDIAKIND_MONITOR_TEST_COURT_ID}
 
 media-service: ${MEDIA_SERVICE:MediaKind}
 
@@ -133,13 +138,6 @@ portal:
 slack:
   webhook: ${SLACK_WEBHOOK_URL:}
   infobot: ${SLACK_INFOBOT_URL:}
-
-migration:
-  debug: ${MIGRATION_DEBUG:false}
-  type: ${MIGRATION_TYPE:FULL}
-  dryRun: ${DRY_RUN:false}
-  loggingFile: ${LOGGING_MIGRATION_FILE:}
-  enableMigratedData: ${ENABLE_MIGRATED_DATA:false}
 
 editing:
   enable: ${ENABLE_AUTOMATED_EDITING:true}

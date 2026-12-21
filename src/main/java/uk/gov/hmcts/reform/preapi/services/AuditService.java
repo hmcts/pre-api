@@ -17,6 +17,7 @@ import uk.gov.hmcts.reform.preapi.repositories.AuditRepository;
 import uk.gov.hmcts.reform.preapi.repositories.PortalAccessRepository;
 
 import java.sql.Timestamp;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -92,7 +93,8 @@ public class AuditService {
     }
 
     public List<Audit> getAuditsByTableRecordId(UUID tableRecordId) {
-        return auditRepository.findByTableRecordId(tableRecordId);
+        return auditRepository.findByTableRecordId(tableRecordId).stream()
+            .sorted(Comparator.comparing(Audit::getCreatedAt)).toList();
     }
 
     private AuditDTO toDto(Audit audit) {

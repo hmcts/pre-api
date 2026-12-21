@@ -72,26 +72,34 @@ public class RegistrationService {
      *                       and reprocess from scratch, even if a previous encoding job has completed successfully.
      * @return {@link UpsertResult#UPDATED} if the capture session was successfully registered.
      */
-    public UpsertResult register(UUID captureSessionId, boolean forceReprocess) throws InterruptedException {
+    public UpsertResult register(UUID captureSessionId, Boolean forceReprocess) throws InterruptedException {
         final String liveEventId = getSanitisedLiveEventId(captureSessionId);
 
         verifyCaptureSessionIsPresentAndReadyForReprocessing(captureSessionId, liveEventId);
 
         log.info("Begin registering recording for capture session {}", captureSessionId);
 
-        MkJob encodeFromIngestJob = mediaService.getJobFromPartialName(
-            ENCODE_FROM_INGEST_TRANSFORM,
-            liveEventId
-        );
-
-        if (!forceReprocess
-            && encodeFromIngestJob != null
-            && encodeFromIngestJob.getProperties().getState() == JobState.FINISHED) {
-            log.info("Capture session {} has already been processed. Attempting to register...", captureSessionId);
-            if (registerEncodedRecording(captureSessionId, encodeFromIngestJob) == UpsertResult.UPDATED) {
-                return UpsertResult.UPDATED;
+        if (Boolean.FALSE.equals(forceReprocess)) {
+            try {
+                MkJob encodeFromIngestJob = mediaService.getJobFromPartialName(
+                    ENCODE_FROM_INGEST_TRANSFORM, liveEventId);
+                if (encodeFromIngestJob != null
+                    && encodeFromIngestJob.getProperties().getState() == JobState.FINISHED) {
+                    log.info(
+                        "Capture session {} has already been processed. Attempting to register...",
+                        captureSessionId
+                    );
+                    if (registerEncodedRecording(captureSessionId, encodeFromIngestJob) == UpsertResult.UPDATED) {
+                        return UpsertResult.UPDATED;
+                    }
+                    // If unsuccessful, fall through to reprocess the capture session from scratch
+                }
+            } catch (NotFoundException e) {
+                log.info(
+                    "No previous encoding job found for capture session {}. Will reprocess from scratch.",
+                    captureSessionId
+                );
             }
-            // If unsuccessful, fall through to reprocess the capture session from scratch
         }
 
         log.info("Finding and deleting any previous encodings for capture session {}", captureSessionId);

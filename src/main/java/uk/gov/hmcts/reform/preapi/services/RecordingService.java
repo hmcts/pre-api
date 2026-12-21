@@ -53,9 +53,6 @@ public class RecordingService {
     private final CaptureSessionService captureSessionService;
     private final AzureFinalStorageService azureFinalStorageService;
 
-    @Setter
-    private boolean enableMigratedData;
-
     private final boolean rtmpsSuffixEnabled;
 
     @Setter
@@ -66,7 +63,6 @@ public class RecordingService {
                             CaptureSessionRepository captureSessionRepository,
                             @Lazy CaptureSessionService captureSessionService,
                             AzureFinalStorageService azureFinalStorageService,
-                            @Value("${migration.enableMigratedData:false}") boolean enableMigratedData,
                             @Value("${mediakind.rtmpsSuffixEnabled:false}")
                                 boolean rtmpsSuffixEnabled,
                             @Value("${feature-flags.hide-reencoded-recordings:true}")
@@ -75,7 +71,6 @@ public class RecordingService {
         this.captureSessionRepository = captureSessionRepository;
         this.captureSessionService = captureSessionService;
         this.azureFinalStorageService = azureFinalStorageService;
-        this.enableMigratedData = enableMigratedData;
         this.rtmpsSuffixEnabled = rtmpsSuffixEnabled;
         this.hideReencodedRecordings = hideReencodedRecordings;
     }
@@ -127,7 +122,6 @@ public class RecordingService {
             .searchAllBy(
                 params,
                 includeDeleted,
-                enableMigratedData || auth.hasRole(ROLE_SUPER_USER),
                 includeReencodedRecordings,
                 pageable
             )

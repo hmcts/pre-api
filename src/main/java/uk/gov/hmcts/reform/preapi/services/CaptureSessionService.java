@@ -1,7 +1,6 @@
 package uk.gov.hmcts.reform.preapi.services;
 
 import com.microsoft.applicationinsights.TelemetryClient;
-import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,9 +58,6 @@ public class CaptureSessionService {
 
     private final boolean rtmpsSuffixEnabled;
 
-    @Setter
-    private boolean enableMigratedData;
-
     private final TelemetryClient telemetry = new TelemetryClient();
 
     @Autowired
@@ -73,8 +69,7 @@ public class CaptureSessionService {
                                  AzureFinalStorageService azureFinalStorageService,
                                  AuditService auditService,
                                  @Value("${mediakind.rtmpsSuffixEnabled:false}")
-                                     boolean rtmpsSuffixEnabled,
-                                 @Value("${migration.enableMigratedData:false}") boolean enableMigratedData) {
+                                     boolean rtmpsSuffixEnabled) {
         this.recordingService = recordingService;
         this.captureSessionRepository = captureSessionRepository;
         this.bookingRepository = bookingRepository;
@@ -82,7 +77,6 @@ public class CaptureSessionService {
         this.bookingService = bookingService;
         this.azureFinalStorageService = azureFinalStorageService;
         this.auditService = auditService;
-        this.enableMigratedData = enableMigratedData;
         this.rtmpsSuffixEnabled = rtmpsSuffixEnabled;
     }
 
@@ -140,7 +134,6 @@ public class CaptureSessionService {
                 until,
                 authorisedBookings,
                 authorisedCourt,
-                enableMigratedData || auth.hasRole("ROLE_SUPER_USER"),
                 pageable
             )
             .map(cs -> new CaptureSessionDTO(cs, rtmpsSuffixEnabled));
