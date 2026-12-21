@@ -51,7 +51,9 @@ class AuditServiceIT extends IntegrationTestBase {
     private UserService userService;
 
     private CreateCourtDTO getCreateCourt() {
-        return HelperFactory.createCreateCourtDTO(CourtType.CROWN, "Foo Court", "1234");
+        CreateCourtDTO court = HelperFactory.createCreateCourtDTO(CourtType.CROWN, "Foo Court", "1234");
+        court.setId(UUID.randomUUID());
+        return court;
     }
 
     private Court getCourt() {

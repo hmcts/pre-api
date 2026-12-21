@@ -110,6 +110,12 @@ mediakind:
   liveStreamingEndpoint: ${MEDIA_KIND_LIVE_STREAMING_ENDPOINT:default-live}
   location: ${MEDIA_KIND_LOCATION:uksouth-4}
   streaming-endpoint-advanced-settings-name: ${MEDIA_KIND_STREAMING_ENDPOINT_ADVANCED_SETTINGS_NAME:}
+  rtmpsSuffixEnabled: ${RTMPS_SUFFIX_ENABLED:false}
+  management-api: ${MEDIA_KIND_MANAGEMENT_API:https://app.mk.io}
+  monitor:
+    enabled: ${MEDIAKIND_MONITOR_ENABLED:false}
+    ready-interval-ms: ${MEDIAKIND_READY_MONITOR_INTERVAL_MS:30000}
+    test-court-id: ${MEDIAKIND_MONITOR_TEST_COURT_ID}
 
 media-service: ${MEDIA_SERVICE:MediaKind}
 
@@ -132,13 +138,6 @@ portal:
 slack:
   webhook: ${SLACK_WEBHOOK_URL:}
   infobot: ${SLACK_INFOBOT_URL:}
-
-migration:
-  debug: ${MIGRATION_DEBUG:false}
-  type: ${MIGRATION_TYPE:FULL}
-  dryRun: ${DRY_RUN:false}
-  loggingFile: ${LOGGING_MIGRATION_FILE:}
-  enableMigratedData: ${ENABLE_MIGRATED_DATA:false}
 
 editing:
   enable: ${ENABLE_AUTOMATED_EDITING:true}
@@ -171,6 +170,9 @@ feature-flags:
   hide-reencoded-recordings: ${HIDE_REENCODED_RECORDINGS:true}
   cleanup-null-duration:
     upsert-enabled: ${ENABLE_NULL_DURATION_UPSERT:false}
+  dynatrace-terms-and-conditions:
+    enabled: ${ENABLE_TERMS_AND_CONDITIONS:false}
+    cut-off-date: ${TERMS_AND_CONDITIONS_CUTOFF_DATE:2026-07-15}
 
 #logging:
 #  level:

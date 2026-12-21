@@ -1,13 +1,16 @@
 package uk.gov.hmcts.reform.preapi.services;
 
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import uk.gov.hmcts.reform.preapi.controllers.params.SearchRecordings;
@@ -52,6 +55,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(classes = RecordingService.class)
@@ -161,7 +165,7 @@ class RecordingServiceTest {
     void findAllRecordingsSuccess() {
         var params = new SearchRecordings();
         when(
-            recordingRepository.searchAllBy(eq(params), eq(false), eq(false), eq(false), any())
+            recordingRepository.searchAllBy(eq(params), eq(false), eq(false), any())
         ).thenReturn(new PageImpl<>(List.of(recordingEntity)));
         var mockAuth = mock(UserAuthentication.class);
         when(mockAuth.isAdmin()).thenReturn(true);
@@ -181,7 +185,7 @@ class RecordingServiceTest {
         params.setStartedAtUntil(Timestamp.valueOf("2023-01-01 23:59:59"));
 
         when(
-            recordingRepository.searchAllBy(params, false, false, false, null)
+            recordingRepository.searchAllBy(params, false, false, null)
         ).thenReturn(new PageImpl<>(List.of(recordingEntity)));
         var mockAuth = mock(UserAuthentication.class);
         when(mockAuth.isAdmin()).thenReturn(true);
@@ -198,7 +202,7 @@ class RecordingServiceTest {
     @Test
     void findAllRecordingsIncludesReencodedForSuperUser() {
         var params = new SearchRecordings();
-        when(recordingRepository.searchAllBy(params, false, true, true, null)).thenReturn(Page.empty());
+        when(recordingRepository.searchAllBy(params, false, true, null)).thenReturn(Page.empty());
         var mockAuth = mock(UserAuthentication.class);
         when(mockAuth.isAdmin()).thenReturn(true);
         when(mockAuth.hasRole("ROLE_SUPER_USER")).thenReturn(true);
@@ -206,7 +210,7 @@ class RecordingServiceTest {
 
         recordingService.findAll(params, false, null);
 
-        verify(recordingRepository, times(1)).searchAllBy(params, false, true, true, null);
+        verify(recordingRepository, times(1)).searchAllBy(params, false, true, null);
     }
 
     @DisplayName("Create a recording")
@@ -476,7 +480,7 @@ class RecordingServiceTest {
         recordingEntity.setDeletedAt(Timestamp.from(Instant.now()));
         recordingRepository.save(recordingEntity);
         var params = new SearchRecordings();
-        when(recordingRepository.searchAllBy(params, false, false, false, null)).thenReturn(Page.empty());
+        when(recordingRepository.searchAllBy(params, false, false, null)).thenReturn(Page.empty());
         var mockAuth = mock(UserAuthentication.class);
         when(mockAuth.isAdmin()).thenReturn(true);
         when(mockAuth.isAppUser()).thenReturn(true);
@@ -485,7 +489,7 @@ class RecordingServiceTest {
         var models = recordingService.findAll(params, false, null).get().toList();
 
         verify(recordingRepository, times(1))
-            .searchAllBy(params, false, false, false, null);
+            .searchAllBy(params, false, false, null);
 
         assertThat(models.size()).isEqualTo(0);
     }
@@ -556,7 +560,7 @@ class RecordingServiceTest {
         var params = new SearchRecordings();
         var startedAt = new Date();
         params.setStartedAt(startedAt);
-        when(recordingRepository.searchAllBy(params, false, false, false, null)).thenReturn(Page.empty());
+        when(recordingRepository.searchAllBy(params, false, false, null)).thenReturn(Page.empty());
 
         recordingService.findAll(params, false, null);
 
@@ -575,7 +579,7 @@ class RecordingServiceTest {
         SecurityContextHolder.getContext().setAuthentication(mockAuth);
 
         var params = new SearchRecordings();
-        when(recordingRepository.searchAllBy(params, false, false, false, null)).thenReturn(Page.empty());
+        when(recordingRepository.searchAllBy(params, false, false, null)).thenReturn(Page.empty());
 
         recordingService.findAll(params, false, null);
 
@@ -828,5 +832,86 @@ class RecordingServiceTest {
         assertThat(results).hasSize(1);
         assertThat(results.getFirst().getId()).isEqualTo(recordingEntity.getId());
         verify(recordingRepository, times(1)).findAllOriginVodafoneNoDuration();
+    }
+
+    @Test
+    @DisplayName("Undelete VF originals")
+    void undeleteVFOriginals() {
+        var mockAuth = mock(UserAuthentication.class);
+        when(mockAuth.isAdmin()).thenReturn(true);
+        SecurityContextHolder.getContext().setAuthentication(mockAuth);
+
+        Recording vfOriginalWithReencodedVersion = new Recording();
+        vfOriginalWithReencodedVersion.setId(UUID.randomUUID());
+        vfOriginalWithReencodedVersion.setDeleted(Boolean.TRUE);
+        vfOriginalWithReencodedVersion.setDeletedAt(Timestamp.from(Instant.now()));
+        vfOriginalWithReencodedVersion.setVfOriginalNowReencoded(Boolean.TRUE);
+
+        when(recordingRepository.findRecordingsByDeletedAtIsNotNullAndVfOriginalNowReencodedIsTrue())
+            .thenReturn(List.of(vfOriginalWithReencodedVersion));
+
+        recordingService.undeleteOriginalWhereReencodedVersionExists();
+
+        verify(recordingRepository, times(1))
+            .findRecordingsByDeletedAtIsNotNullAndVfOriginalNowReencodedIsTrue();
+
+        ArgumentCaptor<Recording> captor = ArgumentCaptor.forClass(Recording.class);
+        verify(recordingRepository, times(1)).save(captor.capture());
+
+        Recording savedRecording = captor.getValue();
+        assertThat(savedRecording.getId()).isEqualTo(vfOriginalWithReencodedVersion.getId());
+        assertThat(savedRecording.isDeleted()).isFalse();
+        assertThat(savedRecording.isVfOriginalNowReencoded()).isTrue();
+
+        verify(recordingRepository, times(1)).flush();
+
+        verifyNoMoreInteractions(recordingRepository);
+    }
+
+    @Test
+    @DisplayName("Delete original VF recordings where re-encoded version exists")
+    void deleteVFWhereReEncodedVersionExists() {
+        var mockAuth = mock(UserAuthentication.class);
+        when(mockAuth.isAdmin()).thenReturn(true);
+        SecurityContextHolder.getContext().setAuthentication(mockAuth);
+
+        Recording vfOriginalWithReencodedVersion = new Recording();
+        vfOriginalWithReencodedVersion.setId(UUID.randomUUID());
+
+        when(recordingRepository.findVodafoneOriginalRecordingsWhereReencodedVersionExists())
+            .thenReturn(List.of(vfOriginalWithReencodedVersion));
+
+        recordingService.deleteOriginalWhereReencodedVersionExists();
+
+        verify(recordingRepository, times(1))
+            .findVodafoneOriginalRecordingsWhereReencodedVersionExists();
+
+        ArgumentCaptor<Recording> captor = ArgumentCaptor.forClass(Recording.class);
+        verify(recordingRepository, times(1)).save(captor.capture());
+        Recording capturedRecording = captor.getValue();
+        Assertions.assertThat(capturedRecording.isDeleted()).isTrue();
+        Assertions.assertThat(capturedRecording.isVfOriginalNowReencoded()).isTrue();
+
+        verify(recordingRepository, times(1)).flush();
+
+        verifyNoMoreInteractions(recordingRepository);
+    }
+
+    @Test
+    @DisplayName("Need to be admin user to delete/undelete VF originals")
+    void needToBeAdminUserToDelete() {
+        var mockAuth = mock(UserAuthentication.class);
+        when(mockAuth.isAdmin()).thenReturn(false);
+        SecurityContextHolder.getContext().setAuthentication(mockAuth);
+
+        assertThrows(
+            AccessDeniedException.class,
+            () ->  recordingService.undeleteOriginalWhereReencodedVersionExists()
+        );
+
+        assertThrows(
+            AccessDeniedException.class,
+            () ->  recordingService.deleteOriginalWhereReencodedVersionExists()
+        );
     }
 }

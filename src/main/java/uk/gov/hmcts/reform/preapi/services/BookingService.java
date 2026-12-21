@@ -29,12 +29,12 @@ import uk.gov.hmcts.reform.preapi.repositories.BookingRepository;
 import uk.gov.hmcts.reform.preapi.repositories.CaseRepository;
 import uk.gov.hmcts.reform.preapi.repositories.ParticipantRepository;
 import uk.gov.hmcts.reform.preapi.security.authentication.UserAuthentication;
+import uk.gov.hmcts.reform.preapi.utils.DateTimeUtils;
 
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +53,7 @@ public class BookingService {
     private final ShareBookingService shareBookingService;
     private final CaseService caseService;
 
-    private final boolean enableMigratedData;
+    private final boolean rtmpsSuffixEnabled;
 
     @Autowired
     public BookingService(final BookingRepository bookingRepository,
@@ -62,28 +62,29 @@ public class BookingService {
                           final CaptureSessionService captureSessionService,
                           final ShareBookingService shareBookingService,
                           @Lazy CaseService caseService,
-                          @Value("${migration.enableMigratedData:false}") boolean enableMigratedData) {
+                          @Value("${mediakind.rtmpsSuffixEnabled:false}")
+                              boolean rtmpsSuffixEnabled) {
         this.bookingRepository = bookingRepository;
         this.participantRepository = participantRepository;
         this.caseRepository = caseRepository;
         this.captureSessionService = captureSessionService;
         this.shareBookingService = shareBookingService;
         this.caseService = caseService;
-        this.enableMigratedData = enableMigratedData;
+        this.rtmpsSuffixEnabled = rtmpsSuffixEnabled;
     }
 
     @PreAuthorize("@authorisationService.hasBookingAccess(authentication, #id)")
     @Transactional
     public BookingDTO findById(UUID id) {
         return bookingRepository.findByIdAndDeletedAtIsNull(id)
-            .map(BookingDTO::new)
+            .map(b -> new BookingDTO(b, rtmpsSuffixEnabled))
             .orElseThrow(() -> new NotFoundException("BookingDTO not found"));
     }
 
     @Transactional
     public Page<BookingDTO> findAllByCaseId(UUID caseId, Pageable pageable) {
         return bookingRepository.findByCaseId_IdAndDeletedAtIsNull(caseId, pageable)
-            .map(BookingDTO::new);
+            .map(b -> new BookingDTO(b, rtmpsSuffixEnabled));
     }
 
     @Transactional
@@ -121,10 +122,9 @@ public class BookingService {
                 hasRecordings,
                 statuses,
                 notStatuses,
-                enableMigratedData || auth.hasRole("ROLE_SUPER_USER"),
                 pageable
             )
-            .map(BookingDTO::new);
+            .map(b -> new BookingDTO(b, rtmpsSuffixEnabled));
     }
 
     @Transactional
@@ -133,8 +133,8 @@ public class BookingService {
         UserAuthentication auth = (UserAuthentication) SecurityContextHolder.getContext().getAuthentication();
 
         LocalDate localDateField = LocalDateTime.ofInstant(createBookingDTO.getScheduledFor().toInstant(),
-                                                           ZoneId.of("Europe/London")).toLocalDate();
-        LocalDate today = LocalDate.now();
+                                                           DateTimeUtils.TIME_ZONE).toLocalDate();
+        LocalDate today = LocalDate.now(DateTimeUtils.TIME_ZONE);
 
         if (localDateField.isBefore(today)
             && !auth.hasRole("ROLE_SUPER_USER")) {
@@ -249,13 +249,13 @@ public class BookingService {
     public List<BookingDTO> findAllPastBookings() {
         return bookingRepository.findAllPastUnusedBookings(Timestamp.from(Instant.now()))
             .stream()
-            .map(BookingDTO::new)
+            .map(b -> new BookingDTO(b, rtmpsSuffixEnabled))
             .toList();
     }
 
     @Transactional
     public List<BookingDTO> findAllBookingsForToday() {
-        LocalDate currentDate = LocalDate.now();
+        LocalDate currentDate = LocalDate.now(DateTimeUtils.TIME_ZONE);
         return searchBy(
             null,
             null,

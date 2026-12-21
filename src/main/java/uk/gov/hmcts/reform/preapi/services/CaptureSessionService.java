@@ -1,7 +1,6 @@
 package uk.gov.hmcts.reform.preapi.services;
 
 import com.microsoft.applicationinsights.TelemetryClient;
-import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,8 +56,7 @@ public class CaptureSessionService {
     private final AzureFinalStorageService azureFinalStorageService;
     private final AuditService auditService;
 
-    @Setter
-    private boolean enableMigratedData;
+    private final boolean rtmpsSuffixEnabled;
 
     private final TelemetryClient telemetry = new TelemetryClient();
 
@@ -70,7 +68,8 @@ public class CaptureSessionService {
                                  @Lazy BookingService bookingService,
                                  AzureFinalStorageService azureFinalStorageService,
                                  AuditService auditService,
-                                 @Value("${migration.enableMigratedData:false}") boolean enableMigratedData) {
+                                 @Value("${mediakind.rtmpsSuffixEnabled:false}")
+                                     boolean rtmpsSuffixEnabled) {
         this.recordingService = recordingService;
         this.captureSessionRepository = captureSessionRepository;
         this.bookingRepository = bookingRepository;
@@ -78,7 +77,7 @@ public class CaptureSessionService {
         this.bookingService = bookingService;
         this.azureFinalStorageService = azureFinalStorageService;
         this.auditService = auditService;
-        this.enableMigratedData = enableMigratedData;
+        this.rtmpsSuffixEnabled = rtmpsSuffixEnabled;
     }
 
     @Transactional
@@ -88,9 +87,12 @@ public class CaptureSessionService {
                 Long.parseUnsignedLong(liveEventId.substring(0, 16), 16),
                 Long.parseUnsignedLong(liveEventId.substring(16), 16)
             );
-            return this.findById(liveEventUUID);
+            return captureSessionRepository
+                .findByIdAndDeletedAtIsNull(liveEventUUID)
+                .map(cs -> new CaptureSessionDTO(cs, rtmpsSuffixEnabled))
+                .orElseThrow(() -> new NotFoundException("CaptureSession: " + liveEventUUID));
         } catch (Exception e) {
-            throw (NotFoundException) new NotFoundException("CaptureSession: " + liveEventId).initCause(e);
+            throw new NotFoundException("CaptureSession: " + liveEventId, e);
         }
     }
 
@@ -99,7 +101,7 @@ public class CaptureSessionService {
     public CaptureSessionDTO findById(UUID id) {
         return captureSessionRepository
             .findByIdAndDeletedAtIsNull(id)
-            .map(CaptureSessionDTO::new)
+            .map(cs -> new CaptureSessionDTO(cs, rtmpsSuffixEnabled))
             .orElseThrow(() -> new NotFoundException("CaptureSession: " + id));
     }
 
@@ -132,10 +134,9 @@ public class CaptureSessionService {
                 until,
                 authorisedBookings,
                 authorisedCourt,
-                enableMigratedData || auth.hasRole("ROLE_SUPER_USER"),
                 pageable
             )
-            .map(CaptureSessionDTO::new);
+            .map(cs -> new CaptureSessionDTO(cs, rtmpsSuffixEnabled));
     }
 
     @Transactional
@@ -284,7 +285,19 @@ public class CaptureSessionService {
         captureSession.setIngestAddress(ingestAddress);
 
         captureSessionRepository.save(captureSession);
-        return new CaptureSessionDTO(captureSession);
+        return new CaptureSessionDTO(captureSession, rtmpsSuffixEnabled);
+    }
+
+    @Transactional
+    public CaptureSessionDTO markAsActualRecordingStarted(UUID id) {
+        CaptureSession captureSession = captureSessionRepository
+            .findByIdAndDeletedAtIsNull(id)
+            .orElseThrow(() -> new NotFoundException("Capture Session: " + id));
+
+        captureSession.setStartedAt(Timestamp.from(Instant.now()));
+        captureSession.setStatus(RecordingStatus.RECORDING);
+        captureSessionRepository.save(captureSession);
+        return new CaptureSessionDTO(captureSession, rtmpsSuffixEnabled);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = Exception.class)
@@ -317,6 +330,7 @@ public class CaptureSessionService {
                 recording.setCaptureSessionId(captureSessionId);
                 recording.setVersion(1);
                 try {
+                    recording.setDuration(azureFinalStorageService.getRecordingDuration(recordingId));
                     recording.setFilename(azureFinalStorageService.getMp4FileName(recordingId.toString()));
                 } catch (Exception e) {
                     log.error("Failed to get recording filename for capture session {}", captureSessionId);
@@ -329,7 +343,7 @@ public class CaptureSessionService {
             }
         }
         captureSessionRepository.saveAndFlush(captureSession);
-        return new CaptureSessionDTO(captureSession);
+        return new CaptureSessionDTO(captureSession, rtmpsSuffixEnabled);
     }
 
     @Transactional
@@ -344,13 +358,13 @@ public class CaptureSessionService {
         telemetry.trackEvent(properties.toString());
 
         captureSessionRepository.save(captureSession);
-        return new CaptureSessionDTO(captureSession);
+        return new CaptureSessionDTO(captureSession, rtmpsSuffixEnabled);
     }
 
     @Transactional
     public List<CaptureSessionDTO> findAllPastIncompleteCaptureSessions() {
         return captureSessionRepository.findAllPastIncompleteCaptureSessions(Timestamp.from(Instant.now())).stream()
-            .map(CaptureSessionDTO::new)
+            .map(cs -> new CaptureSessionDTO(cs, rtmpsSuffixEnabled))
             .toList();
     }
 
