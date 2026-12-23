@@ -41,37 +41,34 @@ public class EditRequestPerformService {
         this.recordingService = recordingService;
     }
 
-    public void performEditForNextPendingRequest(Boolean reencodeOnly) {
-        // claims the oldest existing pending request and performs edit
-        editRequestCrudService.getNextPendingEditRequest(reencodeOnly)
-            .ifPresentOrElse(
-                this::attemptPerformEditRequest,
-                () -> log.info("No pending edit requests found"));
+    public void performEditForNextApprovedRequest(Boolean reencodeOnly) throws InterruptedException {
+        // claims the oldest existing approved request and performs edit
+        Optional<EditRequest> editRequest = editRequestCrudService.getNextApprovedEditRequest(reencodeOnly);
+        if(editRequest.isPresent()) {
+            attemptPerformEditRequest(editRequest.get());
+        } else {
+            log.info("No approved edit requests found");
+        }
     }
 
-    @Transactional
-    public void attemptPerformEditRequest(EditRequest editRequest) {
+    public void attemptPerformEditRequest(EditRequest editRequest) throws InterruptedException {
         log.info("Attempting to perform EditRequest {}", editRequest.getId());
         EditRequest lockedRequest;
         try {
             lockedRequest = markAsProcessing(editRequest.getId());
-        } catch (PessimisticLockingFailureException | ResourceInWrongStateException e) {
+        } catch (PessimisticLockingFailureException e) {
             // edit request is locked or has already been updated to a different state so it is skipped
             log.info("Skipping EditRequest {}, already reserved by another process", editRequest.getId());
-            return;
+            throw e;
+        } catch (ResourceInWrongStateException e) {
+            log.info("Skipping EditRequest {}, resource in wrong state", editRequest.getId());
+            throw e;
         } catch (Exception e) {
             log.error("Error while reserving EditRequest {}", editRequest.getId(), e);
-            return;
+            throw e;
         }
 
-        try {
-            performEdit(lockedRequest);
-        } catch (InterruptedException e) {
-            log.error("Error while performing EditRequest {}", editRequest.getId(), e);
-            Thread.currentThread().interrupt();
-        } catch (Exception e) {
-            log.error("Error while performing EditRequest {}", editRequest.getId(), e);
-        }
+        performEdit(lockedRequest);
     }
 
     private void performEdit(EditRequest request) throws InterruptedException {
@@ -117,7 +114,7 @@ public class EditRequestPerformService {
         log.info("Performing Edit Request: {}", editId);
         // retrieves locked edit request
         EditRequestDTO request = editRequestCrudService.findById(editId);
-        EditRequestValidator.ensureStatusIsPendingBeforeProcessingEdit(request);
+        EditRequestValidator.ensureStatusIsApprovedBeforeProcessingEdit(request);
         return editRequestCrudService.updateEditRequestStatus(request.getId(), EditRequestStatus.PROCESSING);
     }
 

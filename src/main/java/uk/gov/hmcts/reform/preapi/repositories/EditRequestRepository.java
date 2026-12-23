@@ -35,7 +35,7 @@ public interface EditRequestRepository extends JpaRepository<EditRequest, UUID> 
         ORDER BY e.created_at
         LIMIT 1
         """, nativeQuery = true)
-    Optional<EditRequest> findFirstPendingRegularEditRequest();
+    Optional<EditRequest> findFirstApprovedRegularEditRequest();
 
     @Query(value = """
         SELECT * FROM edit_requests e
@@ -44,7 +44,7 @@ public interface EditRequestRepository extends JpaRepository<EditRequest, UUID> 
         ORDER BY e.created_at
         LIMIT 1
         """, nativeQuery = true)
-    Optional<EditRequest> findFirstPendingReencodeEditRequest();
+    Optional<EditRequest> findFirstApprovedReencodeEditRequest();
 
     @Query(
         """

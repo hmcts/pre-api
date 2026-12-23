@@ -84,8 +84,8 @@ public class EditRequestService {
     }
 
     @Transactional
-    public Optional<EditRequest> getNextPendingEditRequest(boolean reencodeOnly) {
-        return editRequestCrudService.getNextPendingEditRequest(reencodeOnly);
+    public Optional<EditRequest> getNextApprovedEditRequest(boolean reencodeOnly) {
+        return editRequestCrudService.getNextApprovedEditRequest(reencodeOnly);
     }
 
     @Transactional(readOnly = true)

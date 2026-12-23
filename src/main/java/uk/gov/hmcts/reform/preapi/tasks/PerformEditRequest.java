@@ -31,7 +31,11 @@ public class PerformEditRequest extends RobotUserTask {
         signInRobotUser();
         log.info("Running PerformEditRequest task. Re-encode only: {}", reencodeOnly);
 
-        editRequestService.performEditForNextPendingRequest(reencodeOnly);
+        try {
+            editRequestService.performEditForNextApprovedRequest(reencodeOnly);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
     }
 
 }

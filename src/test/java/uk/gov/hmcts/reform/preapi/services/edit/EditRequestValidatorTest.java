@@ -62,30 +62,30 @@ public class EditRequestValidatorTest {
         EditRequestDTO dto = new EditRequestDTO();
         dto.setId(UUID.randomUUID());
         dto.setStatus(EditRequestStatus.APPROVED);
-        assertDoesNotThrow(() -> EditRequestValidator.ensureStatusIsPendingBeforeProcessingEdit(dto));
+        assertDoesNotThrow(() -> EditRequestValidator.ensureStatusIsApprovedBeforeProcessingEdit(dto));
 
         dto.setStatus(EditRequestStatus.DRAFT);
         assertThrows(
             ResourceInWrongStateException.class,
-            () -> EditRequestValidator.ensureStatusIsPendingBeforeProcessingEdit(dto)
+            () -> EditRequestValidator.ensureStatusIsApprovedBeforeProcessingEdit(dto)
         );
 
         dto.setStatus(EditRequestStatus.SUBMITTED);
         assertThrows(
             ResourceInWrongStateException.class,
-            () -> EditRequestValidator.ensureStatusIsPendingBeforeProcessingEdit(dto)
+            () -> EditRequestValidator.ensureStatusIsApprovedBeforeProcessingEdit(dto)
         );
 
         dto.setStatus(EditRequestStatus.COMPLETE);
         assertThrows(
             ResourceInWrongStateException.class,
-            () -> EditRequestValidator.ensureStatusIsPendingBeforeProcessingEdit(dto)
+            () -> EditRequestValidator.ensureStatusIsApprovedBeforeProcessingEdit(dto)
         );
 
         dto.setStatus(EditRequestStatus.REJECTED);
         assertThrows(
             ResourceInWrongStateException.class,
-            () -> EditRequestValidator.ensureStatusIsPendingBeforeProcessingEdit(dto)
+            () -> EditRequestValidator.ensureStatusIsApprovedBeforeProcessingEdit(dto)
         );
     }
 

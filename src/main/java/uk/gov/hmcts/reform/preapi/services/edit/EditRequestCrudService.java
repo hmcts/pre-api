@@ -70,12 +70,12 @@ public class EditRequestCrudService {
             .map(editRequest -> new EditRequestDTO(editRequest, true, includeReencodedRecordings));
     }
 
-    public Optional<EditRequest> getNextPendingEditRequest(boolean reencodeOnly) {
+    public Optional<EditRequest> getNextApprovedEditRequest(boolean reencodeOnly) {
         if (reencodeOnly) {
-            return editRequestRepository.findFirstPendingReencodeEditRequest();
+            return editRequestRepository.findFirstApprovedReencodeEditRequest();
         }
 
-        return editRequestRepository.findFirstPendingRegularEditRequest();
+        return editRequestRepository.findFirstApprovedRegularEditRequest();
     }
 
     @Transactional(noRollbackFor = Exception.class)

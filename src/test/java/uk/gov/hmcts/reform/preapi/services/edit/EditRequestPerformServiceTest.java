@@ -3,6 +3,8 @@ package uk.gov.hmcts.reform.preapi.services.edit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
@@ -24,6 +26,7 @@ import uk.gov.hmcts.reform.preapi.exception.ResourceInWrongStateException;
 import uk.gov.hmcts.reform.preapi.exception.UnknownServerException;
 import uk.gov.hmcts.reform.preapi.services.RecordingService;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import static java.lang.String.format;
@@ -35,6 +38,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -113,6 +117,12 @@ class EditRequestPerformServiceTest {
         when(assetGenerationService.generateAsset(any(UUID.class), any(EditRequest.class))).thenReturn(filename);
 
         when(editRequestCrudService.findById(mockEditRequestId)).thenReturn(mockEditRequestDTO);
+
+        when(editRequestCrudService.getNextApprovedEditRequest(any(Boolean.class)))
+            .thenReturn(Optional.of(mockEditRequest));
+        when(editRequestCrudService.updateEditRequestStatus(mockEditRequestId, EditRequestStatus.PROCESSING))
+            .thenReturn(mockEditRequest);
+
     }
 
     @Test
@@ -123,18 +133,21 @@ class EditRequestPerformServiceTest {
 
         assertThrows(
             Exception.class,
-            () -> underTest.performEdit(mockEditRequest)
+            () -> underTest.attemptPerformEditRequest(mockEditRequest)
         );
 
         ArgumentCaptor<UUID> uuidCaptor = ArgumentCaptor.forClass(UUID.class);
         ArgumentCaptor<EditRequestStatus> statusCaptor = ArgumentCaptor.forClass(EditRequestStatus.class);
-        verify(editRequestCrudService, times(1)).updateEditRequestStatus(uuidCaptor.capture(),
+        verify(editRequestCrudService, times(2)).updateEditRequestStatus(uuidCaptor.capture(),
                                                                          statusCaptor.capture());
-        assertThat(uuidCaptor.getValue()).isEqualTo(mockEditRequestId);
-        assertThat(statusCaptor.getValue()).isEqualTo(EditRequestStatus.ERROR);
+        assertThat(uuidCaptor.getAllValues().getFirst()).isEqualTo(mockEditRequestId);
+        assertThat(uuidCaptor.getAllValues().getLast()).isEqualTo(mockEditRequestId);
+        assertThat(statusCaptor.getAllValues().getFirst()).isEqualTo(EditRequestStatus.PROCESSING);
+        assertThat(statusCaptor.getAllValues().getLast()).isEqualTo(EditRequestStatus.ERROR);
 
         ArgumentCaptor<EditRequest> performEditCaptor = ArgumentCaptor.forClass(EditRequest.class);
-        verify(editingService, times(1)).performEdit(any(UUID.class), performEditCaptor.capture());
+        verify(editingService, times(1))
+            .performEdit(any(UUID.class), performEditCaptor.capture());
         EditRequest performedEditRequest = performEditCaptor.getValue();
         assertThat(performedEditRequest.getId()).isEqualTo(mockEditRequestId);
 
@@ -149,7 +162,7 @@ class EditRequestPerformServiceTest {
 
         assertThrows(
             ResourceInWrongStateException.class,
-            () -> underTest.performEdit(mockEditRequest)
+            () -> underTest.attemptPerformEditRequest(mockEditRequest)
         );
 
         verify(editRequestCrudService, times(1))
@@ -161,19 +174,19 @@ class EditRequestPerformServiceTest {
     }
 
     @Test
-    @DisplayName("Should mark edit request as error without running edit when source recording case is not open")
+    @DisplayName("Edit request is marked as ERROR without running edit when source recording case is not open")
     void performEditCaseNotOpenError() throws InterruptedException {
         when(mockCase.getState()).thenReturn(CaseState.CLOSED);
 
         assertThrows(
             ResourceInWrongStateException.class,
-            () -> underTest.performEdit(mockEditRequest)
+            () -> underTest.attemptPerformEditRequest(mockEditRequest)
         );
 
         verify(editRequestCrudService, times(1))
             .updateEditRequestStatus(mockEditRequestId, EditRequestStatus.ERROR);
         verify(editingService, never()).performEdit(any(UUID.class), any(EditRequest.class));
-        verify(assetGenerationService, never()).generateAsset(any(UUID.class), any(EditRequest.class));
+        verifyNoInteractions(assetGenerationService);
         verify(recordingService, never()).upsert(any(CreateRecordingDTO.class));
         verify(recordingService, never()).forceUpsert(any(CreateRecordingDTO.class));
         verify(recordingService, never()).findById(any(UUID.class));
@@ -185,7 +198,7 @@ class EditRequestPerformServiceTest {
         when(mockCase.getState()).thenReturn(CaseState.CLOSED);
         when(mockEditRequest.getEditInstruction()).thenReturn("{\"forceReencode\":true}");
 
-        underTest.performEdit(mockEditRequest);
+        underTest.attemptPerformEditRequest(mockEditRequest);
 
         verify(editingService, times(1)).performEdit(any(UUID.class), eq(mockEditRequest));
         verify(assetGenerationService, times(1)).generateAsset(any(UUID.class), eq(mockEditRequest));
@@ -210,7 +223,7 @@ class EditRequestPerformServiceTest {
                 + "\"ffmpegInstructions\":null,\"forceReencode\":false,"
                 + "\"sendNotifications\":true}");
 
-        underTest.performEdit(mockEditRequest);
+        underTest.attemptPerformEditRequest(mockEditRequest);
 
         ArgumentCaptor<UUID> newRecIdCaptor = ArgumentCaptor.forClass(UUID.class);
         ArgumentCaptor<EditRequest> saveCaptor = ArgumentCaptor.forClass(EditRequest.class);
@@ -242,10 +255,9 @@ class EditRequestPerformServiceTest {
     @Test
     @DisplayName("Should throw not found error when edit request cannot be found with specified id")
     void performEditNotFound() {
-        UUID id = UUID.randomUUID();
         doThrow(NotFoundException.class).when(editRequestCrudService).findById(any(UUID.class));
 
-        assertThrows(NotFoundException.class, () -> underTest.markAsProcessing(id));
+        assertThrows(NotFoundException.class, () -> underTest.attemptPerformEditRequest(mockEditRequest));
 
         verify(editRequestCrudService, times(1)).findById(any(UUID.class));
         verifyNoMoreInteractions(editRequestCrudService);
@@ -260,7 +272,7 @@ class EditRequestPerformServiceTest {
 
         String message = assertThrows(
             ResourceInWrongStateException.class,
-            () -> underTest.markAsProcessing(mockEditRequestId)
+            () -> underTest.attemptPerformEditRequest(mockEditRequest)
         ).getMessage();
 
         assertThat(message)
@@ -283,7 +295,7 @@ class EditRequestPerformServiceTest {
 
         assertThrows(
             PessimisticLockingFailureException.class,
-            () -> underTest.markAsProcessing(mockEditRequestId)
+            () -> underTest.attemptPerformEditRequest(mockEditRequest)
         );
 
         verify(editRequestCrudService, times(1)).findById(mockEditRequestId);
@@ -303,7 +315,7 @@ class EditRequestPerformServiceTest {
         Integer expectedVersionNumber = 31;
         when(recordingService.getNextVersionNumber(mockRecordingId)).thenReturn(expectedVersionNumber);
 
-        underTest.performEdit(mockEditRequest);
+        underTest.attemptPerformEditRequest(mockEditRequest);
 
         ArgumentCaptor<CreateRecordingDTO> captor = ArgumentCaptor.forClass(CreateRecordingDTO.class);
         verify(recordingService, times(1)).upsert(captor.capture());
@@ -343,7 +355,7 @@ class EditRequestPerformServiceTest {
         Integer expectedVersionNumber = 31;
         when(recordingService.getNextVersionNumber(mockParentRecordingId)).thenReturn(expectedVersionNumber);
 
-        underTest.performEdit(mockEditRequest);
+        underTest.attemptPerformEditRequest(mockEditRequest);
 
         ArgumentCaptor<CreateRecordingDTO> captor = ArgumentCaptor.forClass(CreateRecordingDTO.class);
         verify(recordingService, times(1)).upsert(captor.capture());
@@ -366,4 +378,30 @@ class EditRequestPerformServiceTest {
             ));
         verify(recordingService, times(1)).getNextVersionNumber(mockParentRecordingId);
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("Perform edit requests as called by cron job")
+    void testPerformEditRequestOnNextApprovedEditRequest(boolean reencodeOnly) throws InterruptedException {
+        underTest.performEditForNextApprovedRequest(reencodeOnly);
+
+        verify(editRequestCrudService, times(1))
+            .getNextApprovedEditRequest(reencodeOnly);
+        verify(editRequestCrudService, times(1)).findById(mockEditRequestId);
+        verify(editRequestCrudService, times(1))
+            .updateEditRequestStatus(mockEditRequestId, EditRequestStatus.PROCESSING);
+        verify(editingService, times(1)).performEdit(any(UUID.class), eq(mockEditRequest));
+        verify(assetGenerationService, times(1))
+            .generateAsset(any(UUID.class), eq(mockEditRequest));
+        verify(recordingService, times(1)).upsert(any(CreateRecordingDTO.class));
+        verify(recordingService, times(1)).getNextVersionNumber(any(UUID.class));
+        verify(editRequestCrudService, times(1))
+            .updateEditRequestStatus(mockEditRequestId, EditRequestStatus.COMPLETE);
+
+        verifyNoMoreInteractions(editRequestCrudService);
+        verifyNoMoreInteractions(assetGenerationService);
+        verifyNoMoreInteractions(recordingService);
+
+    }
+
 }

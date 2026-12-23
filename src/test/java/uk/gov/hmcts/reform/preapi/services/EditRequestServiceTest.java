@@ -189,15 +189,15 @@ class EditRequestServiceTest {
         editRequest.setId(UUID.randomUUID());
         editRequest.setStatus(EditRequestStatus.APPROVED);
 
-        when(editRequestCrudService.getNextPendingEditRequest(false))
+        when(editRequestCrudService.getNextApprovedEditRequest(false))
             .thenReturn(Optional.of(editRequest));
 
-        Optional<EditRequest> res = underTest.getNextPendingEditRequest(false);
+        Optional<EditRequest> res = underTest.getNextApprovedEditRequest(false);
 
         assertThat(res.isPresent()).isTrue();
         assertThat(res.get().getId()).isEqualTo(editRequest.getId());
 
-        verify(editRequestCrudService, times(1)).getNextPendingEditRequest(false);
+        verify(editRequestCrudService, times(1)).getNextApprovedEditRequest(false);
         verifyNoMoreInteractions(editRequestCrudService);
     }
 
