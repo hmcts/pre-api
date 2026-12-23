@@ -2,6 +2,17 @@ Temporary notes for @Ruth.Bovell to write edit request functional tests
 
 # Edit request journey:
 
+```mermaid
+graph TD;
+    DRAFT-->SUBMITTED;
+    SUBMITTED-->APPROVED;
+    SUBMITTED-->REJECTED;
+    REJECTED-->DRAFT;
+    APPROVED-->PROCESSING;
+    PROCESSING-->COMPLETE;
+    PROCESSING-->ERROR;
+```
+
 _The first half is still manual but we're about to make it automated.
 Functional tests to cover this half are non-existent._
 
