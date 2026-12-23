@@ -125,48 +125,48 @@ class EditRequestCrudServiceTest {
 
         when(dto.getId()).thenReturn(UUID.randomUUID());
         when(dto.getSourceRecordingId()).thenReturn(mockRecordingId);
-        when(dto.getStatus()).thenReturn(EditRequestStatus.PENDING);
+        when(dto.getStatus()).thenReturn(EditRequestStatus.APPROVED);
         when(dto.getEditInstructions()).thenReturn(instructions);
     }
 
     @Test
-    @DisplayName("Should return the next pending regular edit request")
-    void getPendingRegularEditRequestsSuccess() {
+    @DisplayName("Should return the next approved regular edit request")
+    void getNextApprovedRegularEditRequestsSuccess() {
         var editRequest = new EditRequest();
         editRequest.setId(UUID.randomUUID());
-        editRequest.setStatus(EditRequestStatus.PENDING);
+        editRequest.setStatus(EditRequestStatus.APPROVED);
 
-        when(editRequestRepository.findFirstPendingRegularEditRequest())
+        when(editRequestRepository.findFirstApprovedRegularEditRequest())
                 .thenReturn(Optional.of(editRequest));
 
-        var res = underTest.getNextPendingEditRequest(false);
+        var res = underTest.getNextApprovedEditRequest(false);
 
         assertThat(res).isPresent();
         assertThat(res.get().getId()).isEqualTo(editRequest.getId());
-        assertThat(res.get().getStatus()).isEqualTo(EditRequestStatus.PENDING);
+        assertThat(res.get().getStatus()).isEqualTo(EditRequestStatus.APPROVED);
 
-        verify(editRequestRepository, times(1)).findFirstPendingRegularEditRequest();
-        verify(editRequestRepository, never()).findFirstPendingReencodeEditRequest();
+        verify(editRequestRepository, times(1)).findFirstApprovedRegularEditRequest();
+        verify(editRequestRepository, never()).findFirstApprovedReencodeEditRequest();
     }
 
     @Test
-    @DisplayName("Should return the next pending re-encode edit request")
-    void getPendingReencodeEditRequestsSuccess() {
+    @DisplayName("Should return the next approved re-encode edit request")
+    void getApprovedReencodeEditRequestsSuccess() {
         var editRequest = new EditRequest();
         editRequest.setId(UUID.randomUUID());
-        editRequest.setStatus(EditRequestStatus.PENDING);
+        editRequest.setStatus(EditRequestStatus.APPROVED);
 
-        when(editRequestRepository.findFirstPendingReencodeEditRequest())
+        when(editRequestRepository.findFirstApprovedReencodeEditRequest())
                 .thenReturn(Optional.of(editRequest));
 
-        var res = underTest.getNextPendingEditRequest(true);
+        var res = underTest.getNextApprovedEditRequest(true);
 
         assertThat(res).isPresent();
         assertThat(res.get().getId()).isEqualTo(editRequest.getId());
-        assertThat(res.get().getStatus()).isEqualTo(EditRequestStatus.PENDING);
+        assertThat(res.get().getStatus()).isEqualTo(EditRequestStatus.APPROVED);
 
-        verify(editRequestRepository, times(1)).findFirstPendingReencodeEditRequest();
-        verify(editRequestRepository, never()).findFirstPendingRegularEditRequest();
+        verify(editRequestRepository, times(1)).findFirstApprovedReencodeEditRequest();
+        verify(editRequestRepository, never()).findFirstApprovedRegularEditRequest();
     }
 
     @Test
@@ -187,7 +187,7 @@ class EditRequestCrudServiceTest {
 
         Pair<UpsertResult, EditRequest> response = underTest.upsert(dto, mockRecording, mockUser);
         assertThat(response.getFirst()).isEqualTo(UpsertResult.CREATED);
-        assertThat(response.getSecond().getStatus()).isEqualTo(EditRequestStatus.PENDING);
+        assertThat(response.getSecond().getStatus()).isEqualTo(EditRequestStatus.APPROVED);
         assertThat(response.getSecond().getId()).isEqualTo(dto.getId());
 
         verify(editRequestRepository, times(1)).findByIdNotLocked(dto.getId());
@@ -197,7 +197,7 @@ class EditRequestCrudServiceTest {
     @Test
     @DisplayName("Should return edit request when it exists")
     void findByIdSuccess() {
-        when(mockEditRequest.getStatus()).thenReturn(EditRequestStatus.PENDING);
+        when(mockEditRequest.getStatus()).thenReturn(EditRequestStatus.APPROVED);
         when(mockEditRequest.getEditInstruction()).thenReturn("{}");
 
         when(editRequestRepository.findByIdNotLocked(mockEditRequest.getId())).thenReturn(Optional.of(mockEditRequest));
@@ -205,7 +205,7 @@ class EditRequestCrudServiceTest {
         EditRequestDTO res = underTest.findById(mockEditRequest.getId());
         assertThat(res).isNotNull();
         assertThat(res.getId()).isEqualTo(mockEditRequest.getId());
-        assertThat(res.getStatus()).isEqualTo(EditRequestStatus.PENDING);
+        assertThat(res.getStatus()).isEqualTo(EditRequestStatus.APPROVED);
 
         verify(editRequestRepository, times(1)).findByIdNotLocked(mockEditRequest.getId());
     }

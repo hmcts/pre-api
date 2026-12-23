@@ -15,9 +15,12 @@ import uk.gov.hmcts.reform.preapi.dto.EditRequestDTO;
 import uk.gov.hmcts.reform.preapi.dto.FfmpegEditInstructionDTO;
 import uk.gov.hmcts.reform.preapi.dto.RecordingDTO;
 import uk.gov.hmcts.reform.preapi.enums.EditRequestStatus;
+import uk.gov.hmcts.reform.preapi.media.edit.EditInstructions;
 import uk.gov.hmcts.reform.preapi.media.storage.AzureFinalStorageService;
 import uk.gov.hmcts.reform.preapi.util.FunctionalTestBase;
 
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -26,8 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 public class EditControllerFT extends FunctionalTestBase {
-    private static final String VALID_EDIT_CSV = "src/functionalTest/resources/test/edit/edit_from_csv.csv";
-    private static final String UNSAFE_EDIT_CSV = "src/functionalTest/resources/test/edit/edit_from_csv_unsafe.csv";
+    private static final String EDIT_CSV_DIR = "src/functionalTest/resources/test/edit/";
+    private static final String VALID_EDIT_CSV = EDIT_CSV_DIR + "edit_from_csv.csv";
+    private static final String UNSAFE_EDIT_CSV = EDIT_CSV_DIR + "edit_from_csv_unsafe.csv";
     private static final String EDIT_ENDPOINT = "/edits";
 
     @MockitoBean
@@ -35,7 +39,8 @@ public class EditControllerFT extends FunctionalTestBase {
 
     @Test
     @DisplayName("Should create an edit request from a csv")
-    void editFromCsvSuccess() throws JsonProcessingException {
+    // This covers the existing second half of the process, from where the 2LS team submit a CSV form via the Portal.
+    void editFromCsvSuccess() {
         CreateRecordingResponse recordingDetails = createRecording();
         RecordingDTO recordingDTO = assertRecordingExists(recordingDetails.recordingId(), true).as(RecordingDTO.class);
 
@@ -53,7 +58,7 @@ public class EditControllerFT extends FunctionalTestBase {
 
         assertThat(postResponse.getId()).isNotNull();
         assertThat(postResponse.getSourceRecording().getId()).isEqualTo(recordingDetails.recordingId());
-        assertThat(postResponse.getStatus()).isEqualTo(EditRequestStatus.PENDING);
+        assertThat(postResponse.getStatus()).isEqualTo(EditRequestStatus.APPROVED);
 
         var instructions = postResponse.getEditInstruction();
         assertThat(postResponse.getEditInstruction()).isNotNull();
@@ -132,7 +137,7 @@ public class EditControllerFT extends FunctionalTestBase {
 
         CreateEditRequestDTO editRequestDTO = new CreateEditRequestDTO();
         editRequestDTO.setSourceRecordingId(recordingDetails.recordingId());
-        editRequestDTO.setStatus(EditRequestStatus.PENDING);
+        editRequestDTO.setStatus(EditRequestStatus.APPROVED);
         editRequestDTO.setId(editRequestId);
         List<EditCutInstructionDTO> editCutInstructionDTOS = new ArrayList<>();
         EditCutInstructionDTO cutInstruction1 = new EditCutInstructionDTO();
@@ -167,7 +172,7 @@ public class EditControllerFT extends FunctionalTestBase {
 
         CreateEditRequestDTO editRequestDTO = new CreateEditRequestDTO();
         editRequestDTO.setSourceRecordingId(recordingDetails.recordingId());
-        editRequestDTO.setStatus(EditRequestStatus.PENDING);
+        editRequestDTO.setStatus(EditRequestStatus.APPROVED);
         editRequestDTO.setId(editRequestId);
         editRequestDTO.setForceReencode(true);
 
@@ -203,7 +208,7 @@ public class EditControllerFT extends FunctionalTestBase {
 
         CreateEditRequestDTO editRequestDTO = new CreateEditRequestDTO();
         editRequestDTO.setSourceRecordingId(recordingDetails.recordingId());
-        editRequestDTO.setStatus(EditRequestStatus.PENDING);
+        editRequestDTO.setStatus(EditRequestStatus.APPROVED);
         editRequestDTO.setId(editRequestId);
         editRequestDTO.setSendNotifications(false);
         editRequestDTO.setEditInstructions(List.of(EditCutInstructionDTO.builder()
@@ -240,7 +245,7 @@ public class EditControllerFT extends FunctionalTestBase {
 
         CreateEditRequestDTO editRequestDTO = new CreateEditRequestDTO();
         editRequestDTO.setSourceRecordingId(recordingDetails.recordingId());
-        editRequestDTO.setStatus(EditRequestStatus.PENDING);
+        editRequestDTO.setStatus(EditRequestStatus.APPROVED);
         editRequestDTO.setId(editRequestId);
         editRequestDTO.setForceReencode(true);
         editRequestDTO.setEditInstructions(List.of(EditCutInstructionDTO.builder()
@@ -262,4 +267,104 @@ public class EditControllerFT extends FunctionalTestBase {
 
         assertResponseCode(putResponse, 400);
     }
+
+    @Test
+    @DisplayName("S28-5018 Should apply cumulative layers of successive edit requests")
+    // Notes: this is a regression test for the existing semi-automated process
+    // Edit requests are created via the CSV endpoint
+    // Need to work out why S28-5018 failed
+    void editRequestsShouldBeCumulative() {
+        CreateRecordingResponse recordingDetails = createRecording();
+        RecordingDTO recordingDTO = assertRecordingExists(recordingDetails.recordingId(), true)
+            .as(RecordingDTO.class);
+
+        // This duration matches the original source recording for the failed edit
+        Duration originalDuration = Duration.of(3690, ChronoUnit.SECONDS).plusMillis(100);
+        recordingDTO.setDuration(originalDuration);
+
+        when(azureFinalStorageService.getMp4FileName(recordingDetails.recordingId().toString()))
+            .thenReturn(recordingDTO.getFilename());
+        when(azureFinalStorageService.getRecordingDuration(recordingDetails.recordingId()))
+            .thenReturn(recordingDTO.getDuration());
+
+        // Submit first edit request
+        String firstSetOfEditsFileName = EDIT_CSV_DIR + "S28-5018-first-set-of-edits.csv";
+
+        EditRequestDTO firstEditPostResponse = doPostRequestWithMultipart(
+            EDIT_ENDPOINT + "/from-csv/" + recordingDetails.recordingId(),
+            MULTIPART_HEADERS,
+            firstSetOfEditsFileName,
+            TestingSupportRoles.SUPER_USER
+        ).as(EditRequestDTO.class);
+
+        assertThat(firstEditPostResponse.getId()).isNotNull();
+        assertThat(firstEditPostResponse.getSourceRecording().getId()).isEqualTo(recordingDetails.recordingId());
+        assertThat(firstEditPostResponse.getStatus()).isEqualTo(EditRequestStatus.APPROVED);
+
+        EditInstructions instructions = firstEditPostResponse.getEditInstruction();
+        assertThat(firstEditPostResponse.getEditInstruction()).isNotNull();
+
+        List<EditCutInstructionDTO> requestedInstructions = instructions.getRequestedInstructions();
+        assertThat(requestedInstructions).isNotEmpty();
+        assertThat(requestedInstructions.size()).isEqualTo(2);
+
+        assertThat(requestedInstructions.getFirst().getStartOfCut()).isEqualTo("00:00:00");
+        assertThat(requestedInstructions.getFirst().getEndOfCut()).isEqualTo("00:06:32");
+        assertThat(requestedInstructions.getFirst().getReason())
+            .isEqualTo("technical issues in panning camera around the court");
+        assertThat(requestedInstructions.getFirst().getStart()).isEqualTo(0);
+        assertThat(requestedInstructions.getFirst().getEnd()).isEqualTo(392);
+
+        assertThat(requestedInstructions.getLast().getStartOfCut()).isEqualTo("00:29:38");
+        assertThat(requestedInstructions.getLast().getEndOfCut()).isEqualTo("00:31:26");
+        assertThat(requestedInstructions.getLast().getReason()).isEqualTo("witness comfort break");
+        assertThat(requestedInstructions.getLast().getStart()).isEqualTo(1778);
+        assertThat(requestedInstructions.getLast().getEnd()).isEqualTo(1886);
+
+        List<FfmpegEditInstructionDTO> ffmpegInstructions = instructions.getFfmpegInstructions();
+        assertThat(ffmpegInstructions).isNotEmpty();
+        assertThat(ffmpegInstructions.size()).isEqualTo(3);
+
+        assertThat(ffmpegInstructions.getFirst().getStart()).isEqualTo(60);
+        assertThat(ffmpegInstructions.getFirst().getEnd()).isEqualTo(61);
+
+        assertThat(ffmpegInstructions.getLast().getStart()).isEqualTo(1778);
+        assertThat(ffmpegInstructions.getLast().getEnd()).isEqualTo(1886);
+
+        // TODO: Process first edit request and get back recording ID for V2
+        Response processedFirstEdit = doPostRequest(
+            "/testing-support/trigger-edit-request-processing/" + firstEditPostResponse.getId(),
+            TestingSupportRoles.SUPER_USER).as(Response.class);
+
+        // TODO: Check this - still in draft
+        UUID version2RecordingId = processedFirstEdit.body().jsonPath().getUUID("recording");
+
+        // TODO: Submit second edit request
+        String secondSetOfEdits = EDIT_CSV_DIR + "S28-5018-second-set-of-edits.csv";
+        EditRequestDTO secondEditPostResponse = doPostRequestWithMultipart(
+            EDIT_ENDPOINT + "/from-csv/" + version2RecordingId,
+            MULTIPART_HEADERS,
+            secondSetOfEdits,
+            TestingSupportRoles.SUPER_USER
+        ).as(EditRequestDTO.class);
+
+        // TODO: Check second edit request has been created
+
+        // TODO: Process second edit request
+
+        // TODO: Check second edited recording recording was successful
+    }
+
+    @Test
+    @DisplayName("S28-5018 Another regression test to verify layers of edit requests")
+    void editRequestsShouldBeProcessedWhenSuccessiveEditsOverlap() {
+        // This is a very tricky set of data where edits were applied to Version 2, which had already been edited.
+        // We had to manually calculate the edit instructions.
+        // Need a test to capture this so that we can develop the code to implement it.
+        // We don't need to fix it at this point, that could be a different ticket
+        // can mark the test with a `@wip` tag and then exclude this tag from the ./gradlew functionalTest task
+
+        // See the CSV files in src/functionalTest/resources/test/edit/S28-5018b for the data used in this test
+    }
+
 }

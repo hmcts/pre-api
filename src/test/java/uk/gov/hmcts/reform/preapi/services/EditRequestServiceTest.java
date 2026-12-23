@@ -164,7 +164,7 @@ class EditRequestServiceTest {
 
         when(dto.getId()).thenReturn(UUID.randomUUID());
         when(dto.getSourceRecordingId()).thenReturn(mockRecordingId);
-        when(dto.getStatus()).thenReturn(EditRequestStatus.PENDING);
+        when(dto.getStatus()).thenReturn(EditRequestStatus.APPROVED);
         when(dto.getEditInstructions()).thenReturn(instructions);
 
         when(recordingRepository.findByIdAndDeletedAtIsNull(mockRecordingId)).thenReturn(Optional.of(mockRecording));
@@ -178,26 +178,26 @@ class EditRequestServiceTest {
             .thenReturn(Pair.of(UpsertResult.CREATED, mockEditRequest));
         when(editRequestCrudService.findById(mockEditRequestId, false)).thenReturn(editRequestDTO);
         when(editRequestDTO.getId()).thenReturn(mockEditRequestId);
-        when(editRequestDTO.getStatus()).thenReturn(EditRequestStatus.PENDING);
+        when(editRequestDTO.getStatus()).thenReturn(EditRequestStatus.APPROVED);
         when(editRequestDTO.getCreatedBy()).thenReturn(courtClerkUser.getId().toString());
     }
 
     @Test
-    @DisplayName("Should pass on query for the next pending edit request")
-    void getPendingRegularEditRequestsSuccess() {
+    @DisplayName("Should pass on query for the next approved edit request")
+    void getApprovedRegularEditRequestsSuccess() {
         EditRequest editRequest = new EditRequest();
         editRequest.setId(UUID.randomUUID());
-        editRequest.setStatus(EditRequestStatus.PENDING);
+        editRequest.setStatus(EditRequestStatus.APPROVED);
 
-        when(editRequestCrudService.getNextPendingEditRequest(false))
+        when(editRequestCrudService.getNextApprovedEditRequest(false))
             .thenReturn(Optional.of(editRequest));
 
-        Optional<EditRequest> res = underTest.getNextPendingEditRequest(false);
+        Optional<EditRequest> res = underTest.getNextApprovedEditRequest(false);
 
         assertThat(res.isPresent()).isTrue();
         assertThat(res.get().getId()).isEqualTo(editRequest.getId());
 
-        verify(editRequestCrudService, times(1)).getNextPendingEditRequest(false);
+        verify(editRequestCrudService, times(1)).getNextApprovedEditRequest(false);
         verifyNoMoreInteractions(editRequestCrudService);
     }
 
@@ -351,7 +351,7 @@ class EditRequestServiceTest {
 
         assertThat(savedEditRequest.getValue().getId()).isNotNull();
         assertThat(savedEditRequest.getValue().getSourceRecordingId()).isEqualTo(mockRecordingId);
-        assertThat(savedEditRequest.getValue().getStatus()).isEqualTo(EditRequestStatus.PENDING);
+        assertThat(savedEditRequest.getValue().getStatus()).isEqualTo(EditRequestStatus.APPROVED);
 
         List<EditCutInstructionDTO> editInstructions = savedEditRequest.getValue().getEditInstructions();
         assertThat(editInstructions).hasSize(2);
