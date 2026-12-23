@@ -34,7 +34,8 @@ public class PerformEditRequest extends RobotUserTask {
         try {
             editRequestService.performEditForNextApprovedRequest(reencodeOnly);
         } catch (InterruptedException e) {
-            throw new RuntimeException(e);
+            Thread.currentThread().interrupt(); // preserve interrupt status
+            log.warn("PerformEditRequest task interrupted", e);
         }
     }
 
