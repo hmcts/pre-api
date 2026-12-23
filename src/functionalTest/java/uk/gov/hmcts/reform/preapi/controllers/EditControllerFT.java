@@ -357,42 +357,14 @@ public class EditControllerFT extends FunctionalTestBase {
 
     @Test
     @DisplayName("S28-5018 Another regression test to verify layers of edit requests")
-    void editRequestsShouldBeProcessedWhenSuccessiveEditsOverlap(){
+    void editRequestsShouldBeProcessedWhenSuccessiveEditsOverlap() {
         // This is a very tricky set of data where edits were applied to Version 2, which had already been edited.
         // We had to manually calculate the edit instructions.
         // Need a test to capture this so that we can develop the code to implement it.
         // We don't need to fix it at this point, that could be a different ticket
         // can mark the test with a `@wip` tag and then exclude this tag from the ./gradlew functionalTest task
 
-        // Version 1 edits
-        // Start time of cut	End time of cut	    Total time removed
-        //  00:00:00	        00:00:24	        00:00:24
-        //  00:01:22	        00:01:52	        00:00:30
-        //  00:09:00	        00:17:21	        00:08:21
-        //  00:18:48	        00:21:05	        00:02:17
-        //  00:24:12        	00:32:22	        00:08:10
-        //  00:33:47	        00:34:29	        00:00:42
-        //  00:34:36        	00:35:23	        00:00:47
-
-        // Version 2 edits, requested against edited V2 recording
-        // Start time of cut	End time of cut	    Total time removed
-        // 00:06:13	            00:14:06	        00:07:53
-
-        // Combined edits
-        //  Which edit   	V1 start time of cut	End time of cut (V1)	Total time removed	Notes
-        //  1           	00:00:00	            00:00:24	            00:00:24
-        //  1           	00:01:22	            00:01:52	            00:00:30
-        //  2              	00:07:07	            00:09:00	            00:01:53	still need 06:00 of 2nd edit
-        //  1           	00:09:00	            00:17:21		        00:08:21
-        //  2           	00:17:21	            00:18:48	            00:01:27	still need 04:33 of 2nd edit
-        //  1           	00:18:48	            00:21:05            	00:02:17
-        //  2           	00:21:05	            00:24:12	            00:03:07	still need 01:26 of 2nd edit
-        //  1           	00:24:12	            00:32:22	            00:08:10
-        //  2           	00:32:22	            00:33:47	            00:01:25	still need 00:00:01 of 2nd edit
-        //  1           	00:33:47	            00:34:29	            00:00:42
-        //  2           	00:34:29	            00:34:30	            00:00:01
-        //  1           	00:34:36	            00:35:23	            00:00:47
-
+        // See the CSV files in src/functionalTest/resources/test/edit/S28-5018b for the data used in this test
     }
 
 }
