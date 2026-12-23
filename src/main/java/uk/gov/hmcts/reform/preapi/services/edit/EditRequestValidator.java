@@ -37,7 +37,7 @@ public final class EditRequestValidator {
         }
     }
 
-    static void ensureStatusIsPendingBeforeProcessingEdit(EditRequestDTO request) {
+    static void ensureStatusIsApprovedBeforeProcessingEdit(EditRequestDTO request) {
         if (request.getStatus() != EditRequestStatus.APPROVED) {
             throw new ResourceInWrongStateException(
                 EditRequest.class.getSimpleName(),
