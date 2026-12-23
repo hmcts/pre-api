@@ -43,7 +43,7 @@ public class EditRequestPerformService {
     public void performEditForNextApprovedRequest(Boolean reencodeOnly) throws InterruptedException {
         // claims the oldest existing approved request and performs edit
         Optional<EditRequest> editRequest = editRequestCrudService.getNextApprovedEditRequest(reencodeOnly);
-        if(editRequest.isPresent()) {
+        if (editRequest.isPresent()) {
             attemptPerformEditRequest(editRequest.get());
         } else {
             log.info("No approved edit requests found");
