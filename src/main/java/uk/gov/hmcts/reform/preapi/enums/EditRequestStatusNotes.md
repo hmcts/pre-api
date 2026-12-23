@@ -1,5 +1,3 @@
-Temporary notes for @Ruth.Bovell to write edit request functional tests
-
 # Edit request journey:
 
 ```mermaid

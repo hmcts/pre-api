@@ -39,7 +39,7 @@ public class EditControllerFT extends FunctionalTestBase {
 
     @Test
     @DisplayName("Should create an edit request from a csv")
-    // This covers
+    // This covers the existing second half of the process, from where the 2LS team submit a CSV form via the Portal.
     void editFromCsvSuccess() {
         CreateRecordingResponse recordingDetails = createRecording();
         RecordingDTO recordingDTO = assertRecordingExists(recordingDetails.recordingId(), true).as(RecordingDTO.class);
