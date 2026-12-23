@@ -6,7 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,7 +17,6 @@ import uk.gov.hmcts.reform.preapi.entities.CaptureSession;
 import uk.gov.hmcts.reform.preapi.entities.Case;
 import uk.gov.hmcts.reform.preapi.entities.Court;
 import uk.gov.hmcts.reform.preapi.entities.Recording;
-import uk.gov.hmcts.reform.preapi.enums.CaseState;
 import uk.gov.hmcts.reform.preapi.enums.CaseState;
 import uk.gov.hmcts.reform.preapi.enums.CourtType;
 import uk.gov.hmcts.reform.preapi.enums.RecordingOrigin;
@@ -32,11 +30,13 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -46,7 +46,6 @@ class RecordingServiceIT extends IntegrationTestBase {
 
     @BeforeEach
     public void setUp() {
-        recordingService.setEnableMigratedData(false);
     }
 
     @Test
@@ -398,174 +397,146 @@ class RecordingServiceIT extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void searchRecordingsEnableMigratedDataToggleNonSuperUser() {
-        mockNonAdminUser();
+    @DisplayName("Mark VF original recordings as deleted/not deleted")
+    void markVfOriginalRecordingsAsDeleted() {
+        mockAdminUser();
 
-        Court court = HelperFactory.createCourt(CourtType.CROWN, "Example Court", "1234");
-        entityManager.persist(court);
-        Case aCase1 = HelperFactory.createCase(court, "CASE12345", true, null);
-        aCase1.setOrigin(RecordingOrigin.PRE);
-        entityManager.persist(aCase1);
-        Case aCase2 = HelperFactory.createCase(court, "CASE12345", true, null);
-        aCase2.setOrigin(RecordingOrigin.VODAFONE);
-        entityManager.persist(aCase2);
-        Booking booking1 = HelperFactory.createBooking(aCase1, Timestamp.from(Instant.now()), null, null);
-        entityManager.persist(booking1);
-        Booking booking2 = HelperFactory.createBooking(aCase2, Timestamp.from(Instant.now()), null, null);
-        entityManager.persist(booking2);
-        CaptureSession captureSession1 = HelperFactory.createCaptureSession(
-            booking1,
-            RecordingOrigin.PRE,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
+        // Set up
+        Recording preRecording = createSampleRecording(RecordingOrigin.PRE, null, 1);
+
+        Recording vfOriginal1 = createSampleRecording(RecordingOrigin.VODAFONE, null, 1);
+
+        Recording vfOriginal2 = createSampleRecording(RecordingOrigin.VODAFONE, null, 1);
+
+        Recording reencodedVf1 = createSampleReencodedRecording(vfOriginal1, 2);
+
+        Recording vfOriginal3V1 = createSampleRecording(RecordingOrigin.VODAFONE, null, 1);
+
+        Recording vfOriginal3V2 = createSampleRecording(RecordingOrigin.VODAFONE, vfOriginal3V1, 2);
+
+        Recording reencodedVf3 = createSampleReencodedRecording(vfOriginal3V1, 3);
+
+        // Pre-test check
+        Map<UUID, RecordingDTO> recordingsBeforeFlagSet = recordingService.findAll(
+                new SearchRecordings(),
+                false, Pageable.unpaged()
+            )
+            .stream()
+            .collect(Collectors.toMap(RecordingDTO::getId, Function.identity()));
+
+        checkResultsForDeletedRecordings(
+            recordingsBeforeFlagSet,
+            List.of(),
+            List.of(preRecording.getId(), vfOriginal1.getId(), reencodedVf1.getId(), vfOriginal2.getId(),
+                    vfOriginal3V1.getId(), vfOriginal3V2.getId(), reencodedVf3.getId())
         );
-        entityManager.persist(captureSession1);
-        CaptureSession captureSession2 = HelperFactory.createCaptureSession(
-            booking1,
-            RecordingOrigin.VODAFONE,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        );
-        entityManager.persist(captureSession2);
-        CaptureSession captureSession3 = HelperFactory.createCaptureSession(
-            booking2,
-            RecordingOrigin.PRE,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        );
-        entityManager.persist(captureSession3);
-        Recording recording1 = HelperFactory.createRecording(captureSession1, null, 1, "", null);
-        entityManager.persist(recording1);
-        Recording recording2 = HelperFactory.createRecording(captureSession2, null, 1, "", null);
-        entityManager.persist(recording2);
-        Recording recording3 = HelperFactory.createRecording(captureSession3, null, 1, "", null);
-        entityManager.persist(recording3);
+
+        // Test: delete originals
+        recordingService.deleteOriginalWhereReencodedVersionExists();
         entityManager.flush();
 
-        // enableMigratedData = false
-        Page<RecordingDTO> results = recordingService.findAll(new SearchRecordings(), false, null);
+        Map<UUID, RecordingDTO> recordingsAfterDeletion = recordingService.findAll(
+                new SearchRecordings(),
+                false,
+                Pageable.unpaged()
+            )
+            .stream()
+            .collect(Collectors.toMap(RecordingDTO::getId, Function.identity()));
 
-        assertThat(results.getTotalElements()).isEqualTo(1);
-        RecordingDTO foundRecording = results.getContent().getFirst();
-        assertThat(foundRecording.getId()).isEqualTo(recording1.getId());
-        assertThat(foundRecording.getCaptureSession().getOrigin()).isEqualTo(RecordingOrigin.PRE);
+        checkResultsForDeletedRecordings(
+            recordingsAfterDeletion,
+            List.of(vfOriginal1.getId(), vfOriginal3V1.getId(), vfOriginal3V2.getId()),
+            List.of(preRecording.getId(), reencodedVf1.getId(), vfOriginal2.getId(), reencodedVf3.getId())
+        );
 
-        recordingService.setEnableMigratedData(true);
-        Page<RecordingDTO> results2 = recordingService.findAll(new SearchRecordings(), false, null);
+        recordingService.undeleteOriginalWhereReencodedVersionExists();
+        entityManager.flush();
 
-        assertThat(results2.getTotalElements()).isEqualTo(3);
-        assertTrue(results2.getContent().stream()
-                       .map(RecordingDTO::getId)
-                       .anyMatch(id -> id.equals(recording1.getId())));
-        assertTrue(results2.getContent().stream()
-                       .map(RecordingDTO::getId)
-                       .anyMatch(id -> id.equals(recording2.getId())));
-        assertTrue(results2.getContent().stream()
-                       .map(RecordingDTO::getId)
-                       .anyMatch(id -> id.equals(recording3.getId())));
+        Map<UUID, RecordingDTO> recordingsAfterUndeletion = recordingService.findAll(
+                new SearchRecordings(),
+                false,
+                Pageable.unpaged()
+            )
+            .stream()
+            .collect(Collectors.toMap(RecordingDTO::getId, Function.identity()));
+
+        checkResultsForDeletedRecordings(
+            recordingsAfterUndeletion,
+            List.of(),
+            List.of(
+                preRecording.getId(), reencodedVf1.getId(), vfOriginal2.getId(),
+                vfOriginal1.getId(), vfOriginal3V1.getId(), vfOriginal3V2.getId(),
+                reencodedVf3.getId()
+            )
+        );
+
     }
+
 
     @Test
     @Transactional
-    void searchRecordingsEnableMigratedDataToggleSuperUser() {
-        mockAdminUser();
+    @DisplayName("Non-admin user cannot mark VF original recordings as deleted/not deleted")
+    void nonAdminUserCannotMarkVfOriginalRecordingsAsDeleted() {
+        mockNonAdminUser();
 
-        Court court = HelperFactory.createCourt(CourtType.CROWN, "Example Court", "1234");
-        entityManager.persist(court);
-        Case aCase1 = HelperFactory.createCase(court, "CASE12345", true, null);
-        aCase1.setOrigin(RecordingOrigin.PRE);
-        entityManager.persist(aCase1);
-        Case aCase2 = HelperFactory.createCase(court, "CASE12345", true, null);
-        aCase2.setOrigin(RecordingOrigin.VODAFONE);
-        entityManager.persist(aCase2);
-        Booking booking1 = HelperFactory.createBooking(aCase1, Timestamp.from(Instant.now()), null, null);
-        entityManager.persist(booking1);
-        Booking booking2 = HelperFactory.createBooking(aCase2, Timestamp.from(Instant.now()), null, null);
-        entityManager.persist(booking2);
-        CaptureSession captureSession1 = HelperFactory.createCaptureSession(
-            booking1,
-            RecordingOrigin.PRE,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        );
-        entityManager.persist(captureSession1);
-        CaptureSession captureSession2 = HelperFactory.createCaptureSession(
-            booking1,
-            RecordingOrigin.VODAFONE,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        );
-        entityManager.persist(captureSession2);
-        CaptureSession captureSession3 = HelperFactory.createCaptureSession(
-            booking2,
-            RecordingOrigin.PRE,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-        );
-        entityManager.persist(captureSession3);
-        Recording recording1 = HelperFactory.createRecording(captureSession1, null, 1, "", null);
-        entityManager.persist(recording1);
-        Recording recording2 = HelperFactory.createRecording(captureSession2, null, 1, "", null);
-        entityManager.persist(recording2);
-        Recording recording3 = HelperFactory.createRecording(captureSession3, null, 1, "", null);
-        entityManager.persist(recording3);
-        entityManager.flush();
+        String message = Assertions.assertThrows(
+            AccessDeniedException.class,
+            () -> recordingService.deleteOriginalWhereReencodedVersionExists()
+        ).getMessage();
 
-        // enableMigratedData = false
-        Page<RecordingDTO> results = recordingService.findAll(new SearchRecordings(), false, null);
+        assertThat(message)
+            .isEqualTo("User does not have sufficient privileges to delete original recordings");
 
-        assertThat(results.getTotalElements()).isEqualTo(3);
-        assertTrue(results.getContent().stream()
-                       .map(RecordingDTO::getId)
-                       .anyMatch(id -> id.equals(recording1.getId())));
-        assertTrue(results.getContent().stream()
-                       .map(RecordingDTO::getId)
-                       .anyMatch(id -> id.equals(recording2.getId())));
-        assertTrue(results.getContent().stream()
-                       .map(RecordingDTO::getId)
-                       .anyMatch(id -> id.equals(recording3.getId())));
+        String message2 = Assertions.assertThrows(
+            AccessDeniedException.class,
+            () ->  recordingService.undeleteOriginalWhereReencodedVersionExists()
+        ).getMessage();
 
-        recordingService.setEnableMigratedData(true);
-        Page<RecordingDTO> results2 = recordingService.findAll(new SearchRecordings(), false, null);
-
-        assertThat(results2.getTotalElements()).isEqualTo(3);
+        assertThat(message2)
+            .isEqualTo("User does not have sufficient privileges to undelete original recordings");
     }
+
+    private Recording createSampleRecording(RecordingOrigin recordingOrigin,
+                                            Recording parentRecording,
+                                            Integer versionNumber) {
+        CaptureSession sampleCaptureSession = persistSampleCourtCaseBookingCaptureSession(
+            recordingOrigin
+        );
+
+        Recording recording = HelperFactory.createRecording(
+            sampleCaptureSession, parentRecording, versionNumber,
+            "", null
+        );
+        recording.setDuration(Duration.ofHours(1));
+        entityManager.persist(recording);
+        return recording;
+    }
+
+    private Recording createSampleReencodedRecording(Recording parentRecording,
+                                                     Integer versionNumber) {
+        Recording recording = HelperFactory.createRecording(
+            parentRecording.getCaptureSession(), parentRecording, versionNumber,
+            "", null
+        );
+        recording.setReencode(true);
+        recording.setDuration(Duration.ofHours(1));
+        entityManager.persist(recording);
+        return recording;
+    }
+
+    private static void checkResultsForDeletedRecordings(Map<UUID, RecordingDTO> results,
+                                                         List<UUID> shouldBeDeleted,
+                                                         List<UUID> shouldNotBeDeleted) {
+
+        assertThat(results.size()).isEqualTo(shouldNotBeDeleted.size());
+
+        assertThat(results.keySet().containsAll(shouldNotBeDeleted)).isTrue();
+
+        for (UUID id : shouldBeDeleted) {
+            assertThat(results.containsKey(id)).isFalse();
+        }
+    }
+
 
     private static void mockNonAdminUser(UUID courtId) {
         var mockAuth = mock(UserAuthentication.class);
@@ -573,5 +544,36 @@ class RecordingServiceIT extends IntegrationTestBase {
         when(mockAuth.isAppUser()).thenReturn(true);
         when(mockAuth.getCourtId()).thenReturn(courtId);
         SecurityContextHolder.getContext().setAuthentication(mockAuth);
+    }
+
+    private CaptureSession persistSampleCourtCaseBookingCaptureSession(RecordingOrigin recordingOrigin) {
+        Court court = HelperFactory.createCourt(CourtType.CROWN, "Example Court", "1234");
+        entityManager.persist(court);
+
+        Case sampleCase = HelperFactory.createCase(court, "CASE12345", true, null);
+        sampleCase.setOrigin(recordingOrigin);
+        entityManager.persist(sampleCase);
+
+        Booking sampleBooking = HelperFactory.createBooking(
+            sampleCase, Timestamp.from(Instant.now()),
+            null, null
+        );
+        entityManager.persist(sampleBooking);
+
+        CaptureSession captureSession = HelperFactory.createCaptureSession(
+            sampleBooking,
+            recordingOrigin,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+        );
+        entityManager.persist(captureSession);
+
+        return captureSession;
     }
 }

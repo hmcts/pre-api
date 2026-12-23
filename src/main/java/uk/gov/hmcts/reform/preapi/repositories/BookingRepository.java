@@ -43,11 +43,6 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
                 SELECT 1 FROM b.participants p WHERE p.id = :participantId))
             )
             AND b.deletedAt IS NULL
-            AND (:includeVodafone = TRUE OR
-                (b.caseId.origin != 'VODAFONE' AND NOT EXISTS (
-                    SELECT 1 FROM CaptureSession cs
-                    WHERE cs.booking.id = b.id
-                    AND cs.origin = 'VODAFONE')))
             AND (:authorisedBookings IS NULL OR b.id IN :authorisedBookings)
             AND (CAST(:authCourtId as uuid) IS NULL OR b.caseId.court.id = :authCourtId)
             AND (:statuses IS NULL OR EXISTS (
@@ -82,7 +77,6 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
         @Param("hasRecordings") Boolean hasRecordings,
         @Param("statuses") List<RecordingStatus> statuses,
         @Param("notStatuses") List<RecordingStatus> notStatuses,
-        @Param("includeVodafone") boolean includeVodafone,
         Pageable pageable
     );
 

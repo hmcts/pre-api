@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -52,9 +53,6 @@ public class RecordingService {
     private final CaptureSessionService captureSessionService;
     private final AzureFinalStorageService azureFinalStorageService;
 
-    @Setter
-    private boolean enableMigratedData;
-
     private final boolean rtmpsSuffixEnabled;
 
     @Setter
@@ -65,7 +63,6 @@ public class RecordingService {
                             CaptureSessionRepository captureSessionRepository,
                             @Lazy CaptureSessionService captureSessionService,
                             AzureFinalStorageService azureFinalStorageService,
-                            @Value("${migration.enableMigratedData:false}") boolean enableMigratedData,
                             @Value("${mediakind.rtmpsSuffixEnabled:false}")
                                 boolean rtmpsSuffixEnabled,
                             @Value("${feature-flags.hide-reencoded-recordings:true}")
@@ -74,7 +71,6 @@ public class RecordingService {
         this.captureSessionRepository = captureSessionRepository;
         this.captureSessionService = captureSessionService;
         this.azureFinalStorageService = azureFinalStorageService;
-        this.enableMigratedData = enableMigratedData;
         this.rtmpsSuffixEnabled = rtmpsSuffixEnabled;
         this.hideReencodedRecordings = hideReencodedRecordings;
     }
@@ -126,7 +122,6 @@ public class RecordingService {
             .searchAllBy(
                 params,
                 includeDeleted,
-                enableMigratedData || auth.hasRole(ROLE_SUPER_USER),
                 includeReencodedRecordings,
                 pageable
             )
@@ -231,6 +226,42 @@ public class RecordingService {
         recordingRepository.saveAndFlush(recording);
     }
 
+    @Transactional
+    public void deleteOriginalWhereReencodedVersionExists() {
+        UserAuthentication auth = (UserAuthentication) SecurityContextHolder.getContext().getAuthentication();
+        if (!auth.isAdmin()) {
+            throw new AccessDeniedException("User does not have sufficient privileges to delete original recordings");
+        }
+
+        recordingRepository.findVodafoneOriginalRecordingsWhereReencodedVersionExists()
+            .forEach(recording -> {
+                recording.setVfOriginalNowReencoded(Boolean.TRUE);
+                recording.setDeletedAt(Timestamp.from(Instant.now()));
+                recording.setDeleted(Boolean.TRUE);
+                recordingRepository.save(recording);
+            });
+
+        recordingRepository.flush();
+    }
+
+    @Transactional
+    public void undeleteOriginalWhereReencodedVersionExists() {
+        UserAuthentication auth = (UserAuthentication) SecurityContextHolder.getContext().getAuthentication();
+        if (!auth.isAdmin()) {
+            throw new AccessDeniedException("User does not have sufficient privileges to undelete original recordings");
+        }
+
+        recordingRepository.findRecordingsByDeletedAtIsNotNullAndVfOriginalNowReencodedIsTrue()
+            .forEach(recording -> {
+                // Leave originalVfRecording flag set - doesn't need to be reset
+                recording.setDeletedAt(null);
+                recording.setDeleted(Boolean.FALSE);
+                recordingRepository.save(recording);
+            });
+
+        recordingRepository.flush();
+    }
+
     @Transactional(propagation = Propagation.REQUIRED, rollbackFor = Exception.class)
     public void checkIfCaptureSessionHasAssociatedRecordings(CaptureSession captureSession) {
         Optional<Recording> recording = recordingRepository.findFirstByCaptureSessionAndDeletedAtIsNull(captureSession);
@@ -303,7 +334,6 @@ public class RecordingService {
             .toList();
     }
 
-
     @Transactional
     public List<RecordingDTO> findAllVodafoneRecordings() {
         // return recordingRepository.findAllOriginVodafone().stream()
@@ -311,5 +341,4 @@ public class RecordingService {
             .map(RecordingDTO::new)
             .collect(Collectors.toList());
     }
-
 }

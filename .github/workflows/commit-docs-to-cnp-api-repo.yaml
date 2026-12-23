@@ -40,8 +40,7 @@ jobs:
           git config user.name "HMCTS Platform Operations"
           git remote add upstream "https://apitoken:${SWAGGER_PUBLISHER_API_TOKEN}@github.com/hmcts/cnp-api-docs.git"
           git pull upstream master
-          repo=`echo "$GITHUB_REPOSITORY" | cut -f2- -d/`
-          echo "$(cat specs/${API_NAME_INTERNAL}.json)" > "docs/specs/${API_NAME_TO_PUBLISH}.json"
-          git add "docs/specs/${API_NAME_TO_PUBLISH}.json"
+          cp "${GITHUB_WORKSPACE}/infrastructure/specs/${API_NAME_INTERNAL}.json" "docs/specs/${API_NAME_EXTERNAL}.json"
+          git add "docs/specs/${API_NAME_EXTERNAL}.json"
           # Only commit and push if we have changes
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update spec for ${API_NAME_TO_PUBLISH}#${GITHUB_SHA:7}"; git push --set-upstream upstream master)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update spec for ${API_NAME_EXTERNAL}#${GITHUB_SHA:7}"; git push --set-upstream upstream master)

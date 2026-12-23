@@ -29,12 +29,12 @@ import uk.gov.hmcts.reform.preapi.repositories.BookingRepository;
 import uk.gov.hmcts.reform.preapi.repositories.CaseRepository;
 import uk.gov.hmcts.reform.preapi.repositories.ParticipantRepository;
 import uk.gov.hmcts.reform.preapi.security.authentication.UserAuthentication;
+import uk.gov.hmcts.reform.preapi.utils.DateTimeUtils;
 
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -53,9 +53,7 @@ public class BookingService {
     private final ShareBookingService shareBookingService;
     private final CaseService caseService;
 
-
     private final boolean rtmpsSuffixEnabled;
-    private final boolean enableMigratedData;
 
     @Autowired
     public BookingService(final BookingRepository bookingRepository,
@@ -65,8 +63,7 @@ public class BookingService {
                           final ShareBookingService shareBookingService,
                           @Lazy CaseService caseService,
                           @Value("${mediakind.rtmpsSuffixEnabled:false}")
-                              boolean rtmpsSuffixEnabled,
-                          @Value("${migration.enableMigratedData:false}") boolean enableMigratedData) {
+                              boolean rtmpsSuffixEnabled) {
         this.bookingRepository = bookingRepository;
         this.participantRepository = participantRepository;
         this.caseRepository = caseRepository;
@@ -74,7 +71,6 @@ public class BookingService {
         this.shareBookingService = shareBookingService;
         this.caseService = caseService;
         this.rtmpsSuffixEnabled = rtmpsSuffixEnabled;
-        this.enableMigratedData = enableMigratedData;
     }
 
     @PreAuthorize("@authorisationService.hasBookingAccess(authentication, #id)")
@@ -126,7 +122,6 @@ public class BookingService {
                 hasRecordings,
                 statuses,
                 notStatuses,
-                enableMigratedData || auth.hasRole("ROLE_SUPER_USER"),
                 pageable
             )
             .map(b -> new BookingDTO(b, rtmpsSuffixEnabled));
@@ -138,8 +133,8 @@ public class BookingService {
         UserAuthentication auth = (UserAuthentication) SecurityContextHolder.getContext().getAuthentication();
 
         LocalDate localDateField = LocalDateTime.ofInstant(createBookingDTO.getScheduledFor().toInstant(),
-                                                           ZoneId.of("Europe/London")).toLocalDate();
-        LocalDate today = LocalDate.now();
+                                                           DateTimeUtils.TIME_ZONE).toLocalDate();
+        LocalDate today = LocalDate.now(DateTimeUtils.TIME_ZONE);
 
         if (localDateField.isBefore(today)
             && !auth.hasRole("ROLE_SUPER_USER")) {
@@ -260,7 +255,7 @@ public class BookingService {
 
     @Transactional
     public List<BookingDTO> findAllBookingsForToday() {
-        LocalDate currentDate = LocalDate.now();
+        LocalDate currentDate = LocalDate.now(DateTimeUtils.TIME_ZONE);
         return searchBy(
             null,
             null,

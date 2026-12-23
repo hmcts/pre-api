@@ -1,9 +1,10 @@
 package uk.gov.hmcts.reform.preapi.services;
 
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
@@ -11,6 +12,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import uk.gov.hmcts.reform.preapi.controllers.params.SearchUsers;
 import uk.gov.hmcts.reform.preapi.dto.CreateAppAccessDTO;
 import uk.gov.hmcts.reform.preapi.dto.CreateInviteDTO;
 import uk.gov.hmcts.reform.preapi.dto.CreatePortalAccessDTO;
@@ -21,40 +23,44 @@ import uk.gov.hmcts.reform.preapi.entities.Court;
 import uk.gov.hmcts.reform.preapi.entities.PortalAccess;
 import uk.gov.hmcts.reform.preapi.entities.Role;
 import uk.gov.hmcts.reform.preapi.entities.User;
+import uk.gov.hmcts.reform.preapi.enums.AccessStatus;
+import uk.gov.hmcts.reform.preapi.enums.CourtType;
 import uk.gov.hmcts.reform.preapi.enums.UpsertResult;
 import uk.gov.hmcts.reform.preapi.exception.ConflictException;
 import uk.gov.hmcts.reform.preapi.exception.NotFoundException;
 import uk.gov.hmcts.reform.preapi.exception.ResourceInDeletedStateException;
-import uk.gov.hmcts.reform.preapi.repositories.AppAccessRepository;
 import uk.gov.hmcts.reform.preapi.repositories.CourtRepository;
-import uk.gov.hmcts.reform.preapi.repositories.PortalAccessRepository;
 import uk.gov.hmcts.reform.preapi.repositories.RoleRepository;
-import uk.gov.hmcts.reform.preapi.repositories.TermsAndConditionsRepository;
 import uk.gov.hmcts.reform.preapi.repositories.UserRepository;
 import uk.gov.hmcts.reform.preapi.security.authentication.UserAuthentication;
+import uk.gov.hmcts.reform.preapi.util.HelperFactory;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static uk.gov.hmcts.reform.preapi.util.HelperFactory.createDefaultTestUser;
 
 @SpringBootTest(classes = UserService.class)
-public class UserServiceTest {
+class UserServiceTest {
     private static User userEntity;
     private static User portalUserEntity;
     private static User appUserEntity;
@@ -62,9 +68,6 @@ public class UserServiceTest {
     private static AppAccess appAccessEntity2;
     private static PortalAccess portalAccessEntity;
     private static PortalAccess portalAccessEntity2;
-
-    @MockitoBean
-    private AppAccessRepository appAccessRepository;
 
     @MockitoBean
     private RoleRepository roleRepository;
@@ -76,42 +79,29 @@ public class UserServiceTest {
     private UserRepository userRepository;
 
     @MockitoBean
-    private PortalAccessRepository portalAccessRepository;
-
-    @MockitoBean
     private AppAccessService appAccessService;
 
     @MockitoBean
     private PortalAccessService portalAccessService;
 
     @MockitoBean
-    private TermsAndConditionsRepository termsAndConditionsRepository;
+    private TermsAndConditionsService termsAndConditionsService;
+
+    private static SearchUsers searchUsers;
 
     @Autowired
     private UserService userService;
 
-    @BeforeAll
-    static void setUp() {
-        userEntity = new User();
-        userEntity.setId(UUID.randomUUID());
-        userEntity.setFirstName("Example");
-        userEntity.setLastName("Person");
-        userEntity.setEmail("example@example.com");
-        userEntity.setOrganisation("Example Org");
+    @BeforeEach
+    void setUp() {
+        userEntity = HelperFactory.createUser("Example", "Person", "example@example.com",
+                                              null, null, "Example Org");
 
-        portalUserEntity = new User();
-        portalUserEntity.setId(UUID.randomUUID());
-        portalUserEntity.setFirstName("Portal");
-        portalUserEntity.setLastName("Person");
-        portalUserEntity.setEmail("portal@example.com");
-        portalUserEntity.setOrganisation("Portal Org");
+        portalUserEntity = HelperFactory.createUser("Portal", "Person", "portal@example.com",
+                                                    null, null, "Portal Org");
 
-        appUserEntity = new User();
-        appUserEntity.setId(UUID.randomUUID());
-        appUserEntity.setFirstName("App");
-        appUserEntity.setLastName("Person");
-        appUserEntity.setEmail("app@example.com");
-        appUserEntity.setOrganisation("App Org");
+        appUserEntity = HelperFactory.createUser("App", "Person", "app@example.com",
+                                                    null, null, "App Org");
 
         var court = new Court();
         court.setId(UUID.randomUUID());
@@ -125,6 +115,9 @@ public class UserServiceTest {
         appAccessEntity.setRole(role);
         appAccessEntity.setActive(true);
         userEntity.setAppAccess(Set.of(appAccessEntity));
+
+        searchUsers = mock(SearchUsers.class);
+        when(searchUsers.getRoleId()).thenReturn(appAccessEntity.getRole().getId());
 
         appAccessEntity2 = new AppAccess();
         appAccessEntity2.setId(UUID.randomUUID());
@@ -143,48 +136,31 @@ public class UserServiceTest {
         portalAccessEntity2.setId(UUID.randomUUID());
         portalAccessEntity2.setUser(portalUserEntity);
         portalUserEntity.setPortalAccess(Set.of(portalAccessEntity2));
-    }
 
-    @BeforeEach
-    void reset() {
-        userEntity.setDeletedAt(null);
-        appAccessEntity.setDeletedAt(null);
-        portalAccessEntity.setDeletedAt(null);
-    }
+        searchUsers = mock(SearchUsers.class);
+        when(searchUsers.getName()).thenReturn(null);
+        when(searchUsers.getFirstName()).thenReturn(null);
+        when(searchUsers.getLastName()).thenReturn(null);
+        when(searchUsers.getEmail()).thenReturn(null);
+        when(searchUsers.getOrganisation()).thenReturn(null);
+        when(searchUsers.getCourtId()).thenReturn(null);
+        when(searchUsers.getRoleId()).thenReturn(null);
+        when(searchUsers.getAccessType()).thenReturn(null);
+        when(searchUsers.getAppActive()).thenReturn(null);
 
-    @DisplayName("Find a user by it's id and return a model")
-    @Test
-    void findUserByIdSuccess() {
-        when(
-            userRepository.findByIdAndDeletedAtIsNull(userEntity.getId())
-        ).thenReturn(Optional.of(userEntity));
+        // Defaults for happy path
+        when(courtRepository.existsById(appAccessEntity.getCourt().getId())).thenReturn(true);
 
-        var model = userService.findById(userEntity.getId());
-        assertThat(model.getId()).isEqualTo(userEntity.getId());
-        assertThat(model.getFirstName()).isEqualTo(userEntity.getFirstName());
-    }
+        when(roleRepository.existsById(appAccessEntity.getRole().getId())).thenReturn(true);
+        when(roleRepository.findById(appAccessEntity.getRole().getId())).thenReturn(Optional.of(role));
 
-    @DisplayName("Find a user by it's id which doesn't exist")
-    @Test
-    void findUserByIdNotFound() {
-        when(
-            userRepository.findByIdAndDeletedAtIsNull(UUID.randomUUID())
-        ).thenReturn(Optional.empty());
+        when(userRepository.findByIdAndDeletedAtIsNull(userEntity.getId())).thenReturn(Optional.of(userEntity));
+        when(userRepository.existsByIdAndDeletedAtIsNull(userEntity.getId())).thenReturn(true);
+        when(userRepository.findById(userEntity.getId())).thenReturn(Optional.ofNullable(userEntity));
 
-        assertThrows(
-            NotFoundException.class,
-            () -> userService.findById(userEntity.getId())
-        );
-
-        verify(userRepository, times(1))
-            .findByIdAndDeletedAtIsNull(userEntity.getId());
-    }
-
-    @DisplayName("Find all users and return a list of models")
-    @Test
-    void findAllUsersSuccess() {
-        when(
-            userRepository.searchAllBy(
+        when(userRepository.searchAllBy(
+                null,
+                null,
                 null,
                 null,
                 null,
@@ -195,10 +171,72 @@ public class UserServiceTest {
                 false,
                 null,
                 null
-            )
-        ).thenReturn(new PageImpl<>(List.of(userEntity, portalUserEntity, appUserEntity)));
+            )).thenReturn(new PageImpl<>(List.of(userEntity, portalUserEntity, appUserEntity)));
+    }
 
-        var models = userService.findAllBy(null, null, null, null, null, null, false, null, null);
+    @AfterEach
+    void reset() {
+        userEntity.setDeletedAt(null);
+        appAccessEntity.setDeletedAt(null);
+        portalAccessEntity.setDeletedAt(null);
+    }
+
+    @DisplayName("Find a user by its id and return a model")
+    @Test
+    void findUserByIdSuccess() {
+        var model = userService.findById(userEntity.getId());
+        assertThat(model.getId()).isEqualTo(userEntity.getId());
+        assertThat(model.getFirstName()).isEqualTo(userEntity.getFirstName());
+    }
+
+    @DisplayName("Find a user by its id and return a model if it exists")
+    @Test
+    void findUserByIdIfExistsSuccess() {
+        var model = userService.findByIdIfExists(userEntity.getId());
+        assertThat(model).isPresent();
+        assertThat(model.get().getId()).isEqualTo(userEntity.getId());
+        assertThat(model.get().getFirstName()).isEqualTo(userEntity.getFirstName());
+    }
+
+    @DisplayName("Fail gracefully if user does not exist")
+    @Test
+    void findUserByIdIfExistsFailGracefully() {
+        var model = userService.findByIdIfExists(UUID.randomUUID());
+        assertThat(model).isEmpty();
+    }
+
+    @DisplayName("Reset app access IDs for a user")
+    @Test
+    void resetAppAccessIdsForUserSuccess() {
+        userService.resetAppAccessIdsForUserId(userEntity.getId());
+
+        verify(appAccessService, times(1)).resetAppAccessIDsForUserId(userEntity.getId());
+
+        verifyNoMoreInteractions(appAccessService);
+        verifyNoMoreInteractions(userRepository);
+    }
+
+    @DisplayName("Find a user by it's id which doesn't exist")
+    @Test
+    void findUserByIdNotFound() {
+        UUID randomUserId = UUID.randomUUID();
+        when(
+            userRepository.findByIdAndDeletedAtIsNull(randomUserId)
+        ).thenReturn(Optional.empty());
+
+        assertThrows(
+            NotFoundException.class,
+            () -> userService.findById(randomUserId)
+        );
+
+        verify(userRepository, times(1))
+            .findByIdAndDeletedAtIsNull(randomUserId);
+    }
+
+    @DisplayName("Find all users and return a list of models")
+    @Test
+    void findAllUsersSuccess() {
+        var models = userService.findAllBy(searchUsers, false,null);
         assertThat(models.isEmpty()).isFalse();
         assertThat(models.getTotalElements()).isEqualTo(3);
 
@@ -208,9 +246,14 @@ public class UserServiceTest {
     @DisplayName("Find all users when filtered by first name")
     @Test
     void findAllUsersFirstNameFilterSuccess() {
+        // using name param
+        when(searchUsers.getName()).thenReturn(userEntity.getFirstName());
+
         when(
             userRepository.searchAllBy(
                 userEntity.getFirstName(),
+                null,
+                null,
                 null,
                 null,
                 null,
@@ -222,7 +265,11 @@ public class UserServiceTest {
                 null
             )).thenReturn(new PageImpl<>(List.of(userEntity)));
 
-        var models = userService.findAllBy(userEntity.getFirstName(), null, null, null, null, null, false, null, null);
+        var models = userService.findAllBy(
+            searchUsers,
+            false,
+            null
+        );
         assertThat(models.isEmpty()).isFalse();
         assertThat(models.getTotalElements()).isEqualTo(1);
 
@@ -235,18 +282,102 @@ public class UserServiceTest {
         assertThat(model.getAppAccess().stream().toList().getFirst().getCourt().getId()).isEqualTo(appAccessEntity
                                                                                                        .getCourt()
                                                                                                        .getId());
+        // using first name param
+        when(searchUsers.getName()).thenReturn(null);
+        when(searchUsers.getFirstName()).thenReturn(userEntity.getFirstName());
+        when(
+            userRepository.searchAllBy(
+                null,
+                userEntity.getFirstName(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                false,
+                null,
+                null
+            )).thenReturn(new PageImpl<>(List.of(userEntity)));
+
+        var models2 = userService.findAllBy(searchUsers, false,null);
+        assertThat(models2.isEmpty()).isFalse();
+        assertThat(models2.getTotalElements()).isEqualTo(1);
+
+        var model2 = models2.get().toList().getFirst();
+        assertThat(model2.getId()).isEqualTo(userEntity.getId());
+        assertThat(model2.getFirstName()).isEqualTo(userEntity.getFirstName());
+        assertThat(model2.getAppAccess().stream().toList().getFirst().getRole().getId()).isEqualTo(appAccessEntity
+                                                                                                       .getRole()
+                                                                                                       .getId());
+        assertThat(model2.getAppAccess().stream().toList().getFirst().getCourt().getId()).isEqualTo(appAccessEntity
+                                                                                                        .getCourt()
+                                                                                                        .getId());
+    }
+
+    @Test
+    @DisplayName("Find all users when filtered by last name")
+    void findAllUsersLastNameFilterSuccess() {
+        when(searchUsers.getLastName()).thenReturn(userEntity.getLastName());
+        when(
+            userRepository.searchAllBy(
+                null,
+                null,
+                userEntity.getLastName(),
+                null,
+                null,
+                null,
+                null,
+                false,
+                false,
+                false,
+                null,
+                null
+            )).thenReturn(new PageImpl<>(List.of(userEntity)));
+
+        var models = userService
+            .findAllBy(searchUsers, false, null);
+        assertThat(models.isEmpty()).isFalse();
+        assertThat(models.getTotalElements()).isEqualTo(1);
+
+        var model = models.get().toList().getFirst();
+        assertThat(model.getId()).isEqualTo(userEntity.getId());
+        assertThat(model.getLastName()).isEqualTo(userEntity.getLastName());
+        assertThat(model.getAppAccess().stream().toList().getFirst().getRole().getId()).isEqualTo(appAccessEntity
+                                                                                                      .getRole()
+                                                                                                      .getId());
+        assertThat(model.getAppAccess().stream().toList().getFirst().getCourt().getId()).isEqualTo(appAccessEntity
+                                                                                                       .getCourt()
+                                                                                                       .getId());
     }
 
     @DisplayName("Find all users when filtered by email")
     @Test
     void findAllUsersEmailFilterSuccess() {
-        when(courtRepository.existsById(appAccessEntity.getCourt().getId())).thenReturn(true);
-        when(roleRepository.existsById(appAccessEntity.getRole().getId())).thenReturn(true);
+        when(searchUsers.getEmail()).thenReturn(userEntity.getEmail());
         when(
-            userRepository.searchAllBy(null, userEntity.getEmail(), null, null, null, false, false, false, null,null)
+            userRepository.searchAllBy(
+                null,
+                null,
+                null,
+                userEntity.getEmail(),
+                null,
+                null,
+                null,
+                false,
+                false,
+                false,
+                null,
+                null
+            )
         ).thenReturn(new PageImpl<>(List.of(userEntity)));
 
-        var models = userService.findAllBy(null, userEntity.getEmail(), null, null, null, null, false, null, null);
+        var models = userService.findAllBy(
+            searchUsers,
+            false,
+            null
+        );
         assertThat(models.isEmpty()).isFalse();
         assertThat(models.getTotalElements()).isEqualTo(1);
 
@@ -264,10 +395,11 @@ public class UserServiceTest {
     @DisplayName("Find all users when filtered by organisation")
     @Test
     void findAllUsersOrganisationFilterSuccess() {
-        when(courtRepository.existsById(appAccessEntity.getCourt().getId())).thenReturn(true);
-        when(roleRepository.existsById(appAccessEntity.getRole().getId())).thenReturn(true);
+        when(searchUsers.getOrganisation()).thenReturn(userEntity.getOrganisation());
         when(
             userRepository.searchAllBy(
+                null,
+                null,
                 null,
                 null,
                 userEntity.getOrganisation(),
@@ -282,14 +414,8 @@ public class UserServiceTest {
         ).thenReturn(new PageImpl<>(List.of(userEntity)));
 
         var models = userService.findAllBy(
-            null,
-            null,
-            userEntity.getOrganisation(),
-            null,
-            null,
-            null,
+            searchUsers,
             false,
-            null,
             null
         );
         assertThat(models.isEmpty()).isFalse();
@@ -309,10 +435,11 @@ public class UserServiceTest {
     @DisplayName("Find all users when filtered by court")
     @Test
     void findAllUsersCourtFilterSuccess() {
-        when(courtRepository.existsById(appAccessEntity.getCourt().getId())).thenReturn(true);
-        when(roleRepository.existsById(appAccessEntity.getRole().getId())).thenReturn(true);
+        when(searchUsers.getCourtId()).thenReturn(appAccessEntity.getCourt().getId());
         when(
             userRepository.searchAllBy(
+                null,
+                null,
                 null,
                 null,
                 null,
@@ -327,14 +454,8 @@ public class UserServiceTest {
         ).thenReturn(new PageImpl<>(List.of(userEntity, appUserEntity)));
 
         var models = userService.findAllBy(
-            null,
-            null,
-            null,
-            appAccessEntity.getCourt().getId(),
-            null,
-            null,
+            searchUsers,
             false,
-            null,
             null
         );
         assertThat(models.isEmpty()).isFalse();
@@ -367,15 +488,19 @@ public class UserServiceTest {
     @DisplayName("Find all users when filtered by role")
     @Test
     void findAllUsersRoleFilterSuccess() {
-        when(courtRepository.existsById(appAccessEntity.getCourt().getId())).thenReturn(true);
-        when(roleRepository.existsById(appAccessEntity.getRole().getId())).thenReturn(true);
+        var role = new Role();
+        role.setName("Some Role");
+        when(searchUsers.getRoleId()).thenReturn(role.getId());
+        when(roleRepository.findById(role.getId())).thenReturn(Optional.of(role));
         when(
             userRepository.searchAllBy(
                 null,
                 null,
                 null,
                 null,
-                appAccessEntity.getRole().getId(),
+                null,
+                null,
+                role.getId(),
                 false,
                 false,
                 false,
@@ -384,17 +509,7 @@ public class UserServiceTest {
             )
         ).thenReturn(new PageImpl<>(List.of(userEntity, appUserEntity)));
 
-        var models = userService.findAllBy(
-            null,
-            null,
-            null,
-            null,
-            appAccessEntity.getRole().getId(),
-            null,
-            false,
-            null,
-            null
-        );
+        var models = userService.findAllBy(searchUsers, false, null);
         assertThat(models.isEmpty()).isFalse();
         assertThat(models.getTotalElements()).isEqualTo(2);
 
@@ -425,17 +540,20 @@ public class UserServiceTest {
     @DisplayName("Find all users when filtered by court that doesn't exist")
     @Test
     void findAllUsersCourtFilterNotFound() {
-        UUID courtId = UUID.randomUUID();
-        when(courtRepository.existsById(courtId)).thenReturn(false);
+        UUID randomCourtId = UUID.randomUUID();
+        when(searchUsers.getCourtId()).thenReturn(randomCourtId);
+        when(courtRepository.existsById(randomCourtId)).thenReturn(false);
 
         assertThrows(
             NotFoundException.class,
-            () -> userService.findAllBy(null, null, null, courtId, null, null, false, null, null)
+            () -> userService.findAllBy(searchUsers, false, null)
         );
 
-        verify(courtRepository, times(1)).existsById(courtId);
+        verify(courtRepository, times(1)).existsById(randomCourtId);
         verify(roleRepository, never()).existsById(any());
         verify(userRepository, never()).searchAllBy(
+            any(),
+            any(),
             any(),
             any(),
             any(),
@@ -452,22 +570,25 @@ public class UserServiceTest {
     @DisplayName("Find all users when filtered by role that doesn't exist")
     @Test
     void findAllUsersRoleFilterNotFound() {
+        UUID roleId = UUID.randomUUID();
+        when(searchUsers.getRoleId()).thenReturn(roleId);
+        when(roleRepository.existsById(roleId)).thenReturn(false);
+
         var mockAuth = mock(UserAuthentication.class);
         when(mockAuth.isAdmin()).thenReturn(true);
         when(mockAuth.isAppUser()).thenReturn(true);
         SecurityContextHolder.getContext().setAuthentication(mockAuth);
 
-        UUID roleId = UUID.randomUUID();
-        when(roleRepository.existsById(roleId)).thenReturn(false);
-
         assertThrows(
             NotFoundException.class,
-            () -> userService.findAllBy(null, null, null, null, roleId, null, false, null, null)
+            () -> userService.findAllBy(searchUsers, false, null)
         );
 
         verify(courtRepository, never()).existsById(any());
-        verify(roleRepository, times(1)).existsById(roleId);
+        verify(roleRepository, times(1)).findById(roleId);
         verify(userRepository, never()).searchAllBy(
+            any(),
+            any(),
             any(),
             any(),
             any(),
@@ -481,46 +602,14 @@ public class UserServiceTest {
         );
     }
 
-    @DisplayName("Delete a user by it's id")
+    @DisplayName("Delete a user by its id")
     @Test
     void deleteUserByIdSuccess() {
-        when(userRepository.existsByIdAndDeletedAtIsNull(userEntity.getId())).thenReturn(true);
-        when(portalAccessRepository.findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId()))
-            .thenReturn(Optional.of(portalAccessEntity));
-        ArrayList<AppAccess> appAccessEntities = new ArrayList<>();
-        appAccessEntities.add(appAccessEntity);
-        when(appAccessRepository.findAllByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId()))
-            .thenReturn(appAccessEntities);
-        when(userRepository.findById(userEntity.getId())).thenReturn(Optional.ofNullable(userEntity));
-
         userService.deleteById(userEntity.getId());
 
         verify(userRepository, times(1)).existsByIdAndDeletedAtIsNull(userEntity.getId());
-        verify(portalAccessRepository, times(1)).findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(portalAccessService, times(1)).deleteById(portalAccessEntity.getId());
-        verify(appAccessRepository, times(1)).findAllByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(appAccessService, times(1)).deleteById(appAccessEntity.getId());
-        verify(userRepository, times(1)).saveAndFlush(userEntity);
-    }
-
-    @DisplayName("Delete a user by it's id when user is not attached to portal access or app access")
-    @Test
-    void deleteUserByIdNoAccessSuccess() {
-        ArrayList<AppAccess> emptySet = new ArrayList<>(){};
-        when(userRepository.existsByIdAndDeletedAtIsNull(userEntity.getId())).thenReturn(true);
-        when(portalAccessRepository.findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId()))
-            .thenReturn(Optional.empty());
-        when(appAccessRepository.findAllByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId()))
-            .thenReturn(emptySet);
-        when(userRepository.findById(userEntity.getId())).thenReturn(Optional.ofNullable(userEntity));
-
-        userService.deleteById(userEntity.getId());
-
-        verify(userRepository, times(1)).existsByIdAndDeletedAtIsNull(userEntity.getId());
-        verify(portalAccessRepository, times(1)).findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(portalAccessRepository, never()).save(any());
-        verify(appAccessRepository, times(1)).findAllByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(appAccessRepository, never()).save(any());
+        verify(portalAccessService, times(1)).deleteByUserId(userEntity.getId());
+        verify(appAccessService, times(1)).deleteByUserId(userEntity.getId());
         verify(userRepository, times(1)).saveAndFlush(userEntity);
     }
 
@@ -536,34 +625,9 @@ public class UserServiceTest {
         );
 
         verify(userRepository, times(1)).existsByIdAndDeletedAtIsNull(userId);
-        verify(portalAccessRepository, never()).findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(portalAccessRepository, never()).save(any());
-        verify(appAccessRepository, never()).findAllByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(appAccessRepository, never()).save(any());
+        verifyNoInteractions(portalAccessService);
+        verifyNoInteractions(appAccessService);
         verify(userRepository, never()).deleteById(userEntity.getId());
-    }
-
-    @DisplayName("Delete a user when App Access entry doesn't exist")
-    @Test
-    void deleteUserWithEmptyAppAccess() {
-        when(userRepository.existsByIdAndDeletedAtIsNull(userEntity.getId())).thenReturn(true);
-        when(portalAccessRepository.findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId()))
-            .thenReturn(Optional.of(portalAccessEntity));
-        ArrayList<AppAccess> emptyAppAccessEntities = new ArrayList<>(){};
-        when(appAccessRepository.findAllByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId()))
-            .thenReturn(emptyAppAccessEntities);
-        when(userRepository.findById(userEntity.getId())).thenReturn(Optional.ofNullable(userEntity));
-
-        userService.deleteById(userEntity.getId());
-
-        verify(userRepository, times(1)).existsByIdAndDeletedAtIsNull(userEntity.getId());
-        verify(portalAccessRepository, times(1))
-            .findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(portalAccessService, times(1)).deleteById(portalAccessEntity.getId());
-        verify(appAccessRepository, times(1))
-            .findAllByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(userEntity.getId());
-        verify(appAccessService, never()).deleteById(any());
-        verify(userRepository, times(1)).saveAndFlush(userEntity);
     }
 
     @DisplayName("Create a user")
@@ -584,61 +648,130 @@ public class UserServiceTest {
 
         verify(userRepository, times(1)).findById(model.getId());
         verify(userRepository, times(1)).saveAndFlush(any());
-        verify(appAccessRepository, never()).deleteById(any());
-        verify(appAccessService, never()).upsert(any());
-        verify(portalAccessRepository, never()).existsById(any());
-        verify(portalAccessService, never()).update(any());
+        verifyNoInteractions(appAccessService);
+        verifyNoInteractions(portalAccessService);
     }
 
     @DisplayName("Update a user")
     @Test
     void updateUserSuccess() {
-        var userId = UUID.randomUUID();
+        final Role superUserRole = HelperFactory.createRole("Super User");
+        final Role level1Role = HelperFactory.createRole("Level 1");
+        final Court court1 = HelperFactory.createCourt(CourtType.CROWN, "First Court", "EX1");
+        final Court court2 = HelperFactory.createCourt(CourtType.CROWN, "Second Court", "EX1");
+        final Court court3 = HelperFactory.createCourt(CourtType.CROWN, "Third Court", "EX1");
+        final Court court4 = HelperFactory.createCourt(CourtType.CROWN, "Fourth Court", "EX1");
+        final Court court5 = HelperFactory.createCourt(CourtType.CROWN, "Fifth Court", "EX1");
 
-        var entity = new User();
-        entity.setId(userId);
-        entity.setFirstName("Example");
-        entity.setLastName("Example");
-        entity.setLastName("Example");
-        entity.setEmail("example@example.com");
+        User existingUser = createDefaultTestUser();
 
-        var accessEntity = new AppAccess();
-        accessEntity.setId(UUID.randomUUID());
+        AppAccess court1Level1Access = new AppAccess();
+        court1Level1Access.setId(UUID.randomUUID());
+        court1Level1Access.setUser(existingUser);
+        court1Level1Access.setCourt(court1);
+        court1Level1Access.setRole(level1Role);
+
+        AppAccess court2SuperUserAccess = new AppAccess();
+        court2SuperUserAccess.setId(UUID.randomUUID());
+        court2SuperUserAccess.setUser(existingUser);
+        court2SuperUserAccess.setCourt(court2);
+        court2SuperUserAccess.setRole(superUserRole);
+
+        AppAccess court3DeletedAccess = new AppAccess();
+        court3DeletedAccess.setId(UUID.randomUUID());
+        court3DeletedAccess.setUser(existingUser);
+        court3DeletedAccess.setCourt(court3);
+        court3DeletedAccess.setRole(superUserRole);
+        court3DeletedAccess.setActive(false);
+        court3DeletedAccess.setDeletedAt(Timestamp.from(Instant.now()));
+
+        AppAccess court4GetsDeletedFromList = new AppAccess();
+        court4GetsDeletedFromList.setId(UUID.randomUUID());
+        court4GetsDeletedFromList.setUser(existingUser);
+        court4GetsDeletedFromList.setCourt(court4);
+        court4GetsDeletedFromList.setRole(level1Role);
 
         var portalEntity = new PortalAccess();
         portalEntity.setId(UUID.randomUUID());
 
-        entity.setAppAccess(Set.of(accessEntity));
-        entity.setPortalAccess(Set.of(portalEntity));
+        existingUser.setAppAccess(Set.of(court1Level1Access,
+                                         court2SuperUserAccess,
+                                         court3DeletedAccess,
+                                         court4GetsDeletedFromList));
+        existingUser.setPortalAccess(Set.of(portalEntity));
 
-        var model = new CreateUserDTO();
-        model.setId(userId);
-        model.setFirstName("CHANGED");
-        model.setLastName("Example");
-        model.setEmail("example@example.com");
-        model.setPortalAccess(Set.of());
+        CreateUserDTO upsertedUser = new CreateUserDTO();
+        upsertedUser.setId(existingUser.getId());
+        // Personal details changed
+        upsertedUser.setFirstName("CHANGED");
+        upsertedUser.setLastName("Example");
+        upsertedUser.setEmail("new@email.com");
+        upsertedUser.setPortalAccess(Set.of());
 
-        var accessModel = new CreateAppAccessDTO();
-        accessModel.setId(UUID.randomUUID());
-        model.setAppAccess(Set.of(accessModel));
+        CreateAppAccessDTO updatedCourt1Access = new CreateAppAccessDTO();
+        updatedCourt1Access.setCourtId(court1.getId());
+        updatedCourt1Access.setUserId(existingUser.getId());
+        updatedCourt1Access.setRoleId(court1Level1Access.getRole().getId());
+        // Court 1 access deleted
+        updatedCourt1Access.setActive(false);
+
+        CreateAppAccessDTO updatedCourt2Access = new CreateAppAccessDTO();
+        updatedCourt2Access.setCourtId(court2.getId());
+        updatedCourt2Access.setUserId(existingUser.getId());
+        // Role ID changed
+        updatedCourt2Access.setRoleId(level1Role.getId());
+
+        // Undelete Court 3 access
+        CreateAppAccessDTO updatedCourt3Access = new CreateAppAccessDTO();
+        updatedCourt3Access.setCourtId(court3.getId());
+        updatedCourt3Access.setUserId(existingUser.getId());
+        updatedCourt3Access.setRoleId(superUserRole.getId());
+        updatedCourt3Access.setActive(true);
+
+        CreateAppAccessDTO newCourt5Access = new CreateAppAccessDTO();
+        newCourt5Access.setCourtId(court5.getId());
+        newCourt5Access.setUserId(existingUser.getId());
+        newCourt5Access.setRoleId(level1Role.getId());
+
+        upsertedUser.setAppAccess(Set.of(updatedCourt1Access, // set to inactive
+                                         updatedCourt2Access, // role changed to level 1
+                                         updatedCourt3Access, // undeleted: should be set to active
+                                         // updatedCourt4Access, // removed from list, should be deleted
+                                         newCourt5Access)); // new: should be created
 
         var portalModel = new CreatePortalAccessDTO();
         portalModel.setId(portalEntity.getId());
-        model.setPortalAccess(Set.of(portalModel));
+        upsertedUser.setPortalAccess(Set.of(portalModel));
 
-        when(userRepository.findById(model.getId())).thenReturn(Optional.of(entity));
-        when(appAccessService.upsert(accessModel)).thenReturn(UpsertResult.CREATED);
-        when(portalAccessRepository.existsById(portalModel.getId())).thenReturn(true);
+        when(userRepository.findById(upsertedUser.getId())).thenReturn(Optional.of(existingUser));
+        when(appAccessService.upsert(any())).thenReturn(UpsertResult.UPDATED);
+        when(portalAccessService.exists(portalModel.getId())).thenReturn(true);
         when(portalAccessService.update(portalModel)).thenReturn(UpsertResult.UPDATED);
 
-        assertThat(userService.upsert(model)).isEqualTo(UpsertResult.UPDATED);
+        userService.upsert(upsertedUser);
 
-        verify(userRepository, times(1)).findById(model.getId());
-        verify(userRepository, times(1)).saveAndFlush(any());
-        verify(appAccessService, times(1)).deleteById(accessEntity.getId());
-        verify(appAccessService, times(1)).upsert(accessModel);
-        verify(portalAccessRepository, times(1)).existsById(portalModel.getId());
-        verify(portalAccessService, times(1)).update(portalModel);
+        verify(userRepository, times(1)).findById(upsertedUser.getId());
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository, times(1)).saveAndFlush(userCaptor.capture());
+        assertThat(userCaptor.getValue().getId()).isEqualTo(existingUser.getId());
+        assertThat(userCaptor.getValue().getFirstName()).isEqualTo(upsertedUser.getFirstName());
+        assertThat(userCaptor.getValue().getLastName()).isEqualTo(upsertedUser.getLastName());
+        assertThat(userCaptor.getValue().getEmail()).isEqualTo(upsertedUser.getEmail());
+
+        ArgumentCaptor<UUID> userIdCaptor = ArgumentCaptor.forClass(UUID.class);
+        ArgumentCaptor<UUID> courtIdCaptor = ArgumentCaptor.forClass(UUID.class);
+        verify(appAccessService, times(1))
+            .deleteByUserIdAndCourtId(userIdCaptor.capture(), courtIdCaptor.capture());
+        assertThat(userIdCaptor.getValue()).isEqualTo(existingUser.getId());
+        assertThat(courtIdCaptor.getValue()).isEqualTo(court4.getId());
+
+        ArgumentCaptor<CreateAppAccessDTO> appAccessCaptor = ArgumentCaptor.forClass(CreateAppAccessDTO.class);
+        verify(appAccessService, times(4)).upsert(appAccessCaptor.capture());
+
+        List<CreateAppAccessDTO> capturedAppAccess = appAccessCaptor.getAllValues();
+        assertThat(capturedAppAccess).containsExactlyInAnyOrder(updatedCourt1Access, updatedCourt2Access,
+                                                                updatedCourt3Access, newCourt5Access);
     }
 
     @DisplayName("Update a user fails when portal access does not exist")
@@ -679,7 +812,7 @@ public class UserServiceTest {
 
         when(userRepository.findById(model.getId())).thenReturn(Optional.of(entity));
         when(appAccessService.upsert(accessModel)).thenReturn(UpsertResult.CREATED);
-        when(portalAccessRepository.existsById(portalModel.getId())).thenReturn(false);
+        when(portalAccessService.exists(portalModel.getId())).thenReturn(false);
         when(portalAccessService.update(portalModel)).thenReturn(UpsertResult.UPDATED);
 
         var message = assertThrows(
@@ -690,10 +823,9 @@ public class UserServiceTest {
 
         verify(userRepository, times(1)).findById(model.getId());
         verify(userRepository, never()).saveAndFlush(any());
-        verify(appAccessRepository, never()).deleteById(accessEntity.getId());
-        verify(appAccessService, never()).upsert(accessModel);
-        verify(portalAccessRepository, times(1)).existsById(portalModel.getId());
-        verify(portalAccessService, never()).update(portalModel);
+        verifyNoInteractions(appAccessService);
+        verify(portalAccessService, times(1)).exists(portalModel.getId());
+        verifyNoMoreInteractions(portalAccessService);
     }
 
     @DisplayName("Should throw resource deleted error when updating a user that has been deleted")
@@ -827,30 +959,14 @@ public class UserServiceTest {
         user.setId(UUID.randomUUID());
         user.setDeletedAt(Timestamp.from(Instant.now()));
 
-        var appAccess = new AppAccess();
-        appAccess.setId(UUID.randomUUID());
-        appAccess.setUser(user);
-        appAccess.setDeletedAt(Timestamp.from(Instant.now()));
-        appAccess.setActive(false);
-
-        var portalAccess = new PortalAccess();
-        portalAccess.setId(UUID.randomUUID());
-        portalAccess.setUser(user);
-        portalAccess.setDeletedAt(Timestamp.from(Instant.now()));
-
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        when(appAccessRepository.findAllByUser_IdAndDeletedAtIsNotNull(user.getId())).thenReturn(List.of(appAccess));
-        when(portalAccessRepository.findAllByUser_IdAndDeletedAtIsNotNull(user.getId()))
-            .thenReturn(List.of(portalAccess));
 
         userService.undelete(user.getId());
 
         verify(userRepository, times(1)).findById(user.getId());
         verify(userRepository, times(1)).save(user);
-        verify(appAccessRepository, times(1)).findAllByUser_IdAndDeletedAtIsNotNull(user.getId());
-        verify(appAccessRepository, times(1)).save(appAccess);
-        verify(portalAccessRepository, times(1)).findAllByUser_IdAndDeletedAtIsNotNull(user.getId());
-        verify(portalAccessRepository, times(1)).save(portalAccess);
+        verify(appAccessService, times(1)).undeleteByUserId(user.getId());
+        verify(portalAccessService, times(1)).undeleteByUserId(user.getId());
     }
 
     @DisplayName("Should do nothing when user is not deleted")
@@ -865,8 +981,7 @@ public class UserServiceTest {
 
         verify(userRepository, times(1)).findById(user.getId());
         verify(userRepository, never()).save(user);
-        verify(appAccessRepository, never()).save(any());
-        verify(portalAccessRepository, never()).save(any());
+        verifyNoInteractions(appAccessService, portalAccessService);
     }
 
     @DisplayName("Should throw not found exception when user cannot be found")
@@ -885,28 +1000,38 @@ public class UserServiceTest {
 
         verify(userRepository, times(1)).findById(userId);
         verify(userRepository, never()).save(any());
-        verify(appAccessRepository, never()).save(any());
-        verify(portalAccessRepository, never()).save(any());
+        verifyNoInteractions(appAccessService, portalAccessService);
     }
 
     @DisplayName("Should create a new user and portal access entity on create invite")
     @Test
     void createNewUserFromInvite() {
-        var dto = new CreateInviteDTO();
-        dto.setUserId(UUID.randomUUID());
-        dto.setFirstName("Example");
-        dto.setLastName("Example");
-        dto.setEmail("example@example.com");
+        var invitedUser = new CreateInviteDTO();
+        invitedUser.setUserId(UUID.randomUUID());
+        invitedUser.setFirstName("Example");
+        invitedUser.setLastName("Example");
+        invitedUser.setEmail("example@example.com");
 
-        when(userRepository.findById(dto.getUserId())).thenReturn(Optional.empty());
-        when(portalAccessRepository.findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(dto.getUserId()))
-            .thenReturn(Optional.empty());
+        when(userRepository.findById(invitedUser.getUserId())).thenReturn(Optional.empty());
 
-        assertThat(userService.upsert(dto)).isEqualTo(UpsertResult.CREATED);
+        assertThat(userService.upsert(invitedUser)).isEqualTo(UpsertResult.CREATED);
 
-        verify(userRepository, times(1)).findById(dto.getUserId());
-        verify(portalAccessRepository, times(1)).findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(dto.getUserId());
-        verify(portalAccessRepository, times(1)).save(any());
+        verify(userRepository, times(1)).findById(invitedUser.getUserId());
+
+        ArgumentCaptor<UUID> uuidArgumentCaptor = ArgumentCaptor.forClass(UUID.class);
+        ArgumentCaptor<User> userArgumentCaptor = ArgumentCaptor.forClass(User.class);
+        ArgumentCaptor<AccessStatus> accessStatusArgumentCaptor = ArgumentCaptor.forClass(AccessStatus.class);
+
+        verify(portalAccessService, times(1))
+            .upsertPortalAccessEntity(uuidArgumentCaptor.capture(),
+                                      userArgumentCaptor.capture(),
+                                      accessStatusArgumentCaptor.capture(),
+                                      any());
+        assertThat(uuidArgumentCaptor.getValue()).isEqualTo(invitedUser.getUserId());
+        assertThat(userArgumentCaptor.getValue().getId()).isEqualTo(invitedUser.getUserId());
+        assertThat(accessStatusArgumentCaptor.getValue()).isEqualTo(AccessStatus.INVITATION_SENT);
+
+        verifyNoMoreInteractions(portalAccessService);
     }
 
     @DisplayName("Should fail create a new user and portal access entity on create invite when user has been deleted")
@@ -922,8 +1047,6 @@ public class UserServiceTest {
         user.setDeletedAt(Timestamp.from(Instant.now()));
 
         when(userRepository.findById(dto.getUserId())).thenReturn(Optional.of(user));
-        when(portalAccessRepository.findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(dto.getUserId()))
-            .thenReturn(Optional.empty());
 
         assertThrows(
             ResourceInDeletedStateException.class,
@@ -931,8 +1054,7 @@ public class UserServiceTest {
         );
 
         verify(userRepository, times(1)).findById(dto.getUserId());
-        verify(portalAccessRepository, never()).findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(dto.getUserId());
-        verify(portalAccessRepository, never()).save(any());
+        verifyNoInteractions(portalAccessService);
     }
 
     @DisplayName("Should return updated when invitation has already been sent")
@@ -945,17 +1067,15 @@ public class UserServiceTest {
         dto.setEmail("example@example.com");
 
         var user = new User();
-        var portalAccess = new PortalAccess();
 
         when(userRepository.findById(dto.getUserId())).thenReturn(Optional.of(user));
-        when(portalAccessRepository.findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(dto.getUserId()))
-            .thenReturn(Optional.of(portalAccess));
+        when(portalAccessService.isNotDeletedPortalUser(dto.getUserId())).thenReturn(Boolean.TRUE);
 
         assertThat(userService.upsert(dto)).isEqualTo(UpsertResult.UPDATED);
 
         verify(userRepository, times(1)).findById(dto.getUserId());
-        verify(portalAccessRepository, times(1)).findByUser_IdAndDeletedAtNullAndUser_DeletedAtNull(dto.getUserId());
-        verify(portalAccessRepository, never()).save(any());
+        verify(portalAccessService, times(1)).isNotDeletedPortalUser(dto.getUserId());
+        verifyNoMoreInteractions(portalAccessService);
     }
 
     @DisplayName("Should find user by original email successfully")
@@ -1324,5 +1444,182 @@ public class UserServiceTest {
         var dto = page.get().toList().getFirst();
         assertThat(dto.getEmail()).isEqualTo(cjsmUser.getEmail());
         assertThat(dto.getAlternativeEmail()).isEqualTo(cjsmUser.getAlternativeEmail());
+    }
+
+    @Test
+    @DisplayName("Should delegate to app access service")
+    void upsertAppAccessDelegatesToService() {
+        var appAccess = new CreateAppAccessDTO();
+        appAccess.setId(UUID.randomUUID());
+        appAccess.setUserId(UUID.randomUUID());
+        appAccess.setCourtId(UUID.randomUUID());
+        appAccess.setRoleId(UUID.randomUUID());
+
+        when(appAccessService.upsert(appAccess)).thenReturn(UpsertResult.CREATED);
+
+        var result = userService.upsertAppAccess(appAccess);
+
+        assertThat(result).isEqualTo(UpsertResult.CREATED);
+        verify(appAccessService, times(1)).upsert(appAccess);
+    }
+
+    @Test
+    @DisplayName("Should delete duplicate access records for every user-court combination")
+    void deactivateDuplicateAccessRecords_deletesDuplicatesForEveryUserCourtCombination() {
+        User user1 = new User();
+        user1.setId(UUID.randomUUID());
+        User user2 = new User();
+        user2.setId(UUID.randomUUID());
+        when(userRepository.findAll()).thenReturn(List.of(user1, user2));
+
+        Court court1 = new Court();
+        court1.setId(UUID.randomUUID());
+        Court court2 = new Court();
+        court2.setId(UUID.randomUUID());
+        when(courtRepository.findAll()).thenReturn(List.of(court1, court2));
+
+        userService.deactivateDuplicateAccessRecords();
+
+        verify(appAccessService).deleteDuplicateAccessForUserIdAndCourtId(user1.getId(), court1.getId());
+        verify(appAccessService).deleteDuplicateAccessForUserIdAndCourtId(user1.getId(), court2.getId());
+        verify(appAccessService).deleteDuplicateAccessForUserIdAndCourtId(user2.getId(), court1.getId());
+        verify(appAccessService).deleteDuplicateAccessForUserIdAndCourtId(user2.getId(), court2.getId());
+        verify(appAccessService, times(4))
+            .deleteDuplicateAccessForUserIdAndCourtId(any(UUID.class), any(UUID.class));
+    }
+
+    @Test
+    void getUsersWithLatestAccessForCourt_returnsMappedUsersWithSingleLatestAccess() {
+        UUID courtId = UUID.randomUUID();
+
+        Court court = new Court();
+        court.setId(courtId);
+
+        Role role = new Role();
+        role.setId(UUID.randomUUID());
+
+        AppAccess appAccess = new AppAccess();
+        appAccess.setId(UUID.randomUUID());
+        appAccess.setCourt(court);
+        appAccess.setRole(role);
+
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setAppAccess(Set.of(appAccess));
+
+        when(courtRepository.existsById(courtId)).thenReturn(true);
+
+        when(userRepository.findAllByCourtIdIs(courtId)).thenReturn(List.of(user));
+
+        List<UserDTO> result = userService.getUsersWithLatestAccessForCourt(courtId);
+
+        assertThat(result).hasSize(1);
+        UserDTO dto = result.getFirst();
+        assertThat(dto.getAppAccess()).isNotNull();
+        assertThat(dto.getAppAccess()).hasSize(1);
+
+        verify(courtRepository).existsById(courtId);
+        verify(userRepository).findAllByCourtIdIs(courtId);
+        verifyNoMoreInteractions(courtRepository, userRepository);
+    }
+
+    @Test
+    void getUsersWithLatestAccessForCourt_throwsWhenCourtMissing() {
+        UUID courtId = UUID.randomUUID();
+        when(courtRepository.existsById(courtId)).thenReturn(false);
+
+        NotFoundException ex = assertThrows(
+            NotFoundException.class,
+            () -> userService.getUsersWithLatestAccessForCourt(courtId)
+        );
+
+        assertThat(ex.getMessage()).contains("Court: " + courtId);
+        verify(userRepository, never()).searchAllBy(any(), any(), any(), any(), any(), any(), any(),
+                                                    anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
+    }
+
+    @Test
+    void getUsersWithLatestAccessForCourt_ignoreUsersWithMissingFields() {
+        Court court = new Court();
+        court.setId(UUID.randomUUID());
+        when(courtRepository.existsById(court.getId())).thenReturn(true);
+
+        User mockUserReturnedFromDB = mock(User.class);
+
+        when(userRepository.findAllByCourtIdIs(court.getId()))
+            .thenReturn(List.of(mockUserReturnedFromDB));
+
+        // Test 1: No user ID set
+        assertThat(userService.getUsersWithLatestAccessForCourt(court.getId())).isEmpty();
+
+        when(mockUserReturnedFromDB.getId()).thenReturn(UUID.randomUUID());
+        // Test 2: No app access set
+        assertThat(userService.getUsersWithLatestAccessForCourt(court.getId())).isEmpty();
+
+        // Test 3: App access list is not null, but empty
+        when(mockUserReturnedFromDB.getAppAccess()).thenReturn(Set.of());
+        assertThat(userService.getUsersWithLatestAccessForCourt(court.getId())).isEmpty();
+
+        // Test 4: Happy path: app access list has an entry
+        AppAccess appAccess = new AppAccess();
+        appAccess.setCourt(court);
+        appAccess.setRole(mock(Role.class));
+        when(mockUserReturnedFromDB.getAppAccess()).thenReturn(Set.of(appAccess));
+        assertThat(userService.getUsersWithLatestAccessForCourt(court.getId())).hasSize(1);
+    }
+
+    @Test
+    void getUsersWithLatestAccessForCourt_returnsBothActiveAndInactiveAppAccessRecords() {
+        Court court = new Court();
+        court.setId(UUID.randomUUID());
+        when(courtRepository.existsById(court.getId())).thenReturn(true);
+
+        // User 1: has active app access in the court
+
+        User userWithActiveAppAccess = mock(User.class);
+
+        when(userWithActiveAppAccess.getId()).thenReturn(UUID.randomUUID());
+
+        Role role = new Role();
+        role.setName("Level 1");
+
+        AppAccess activeAccess = new AppAccess();
+        activeAccess.setCourt(court);
+        activeAccess.setRole(role);
+        activeAccess.setActive(true);
+        activeAccess.setLastAccess(Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")));
+
+        when(userWithActiveAppAccess.getAppAccess()).thenReturn(Set.of(activeAccess));
+
+        // User 2: has inactive app access in the court
+
+        User userWithInactiveAppAccess = mock(User.class);
+
+        when(userWithInactiveAppAccess.getId()).thenReturn(UUID.randomUUID());
+
+        AppAccess inactiveAccess = new AppAccess();
+        inactiveAccess.setCourt(court);
+        inactiveAccess.setRole(role);
+        inactiveAccess.setActive(false);
+        inactiveAccess.setLastAccess(Timestamp.from(Instant.parse("2026-02-01T00:00:00Z")));
+
+        when(userWithInactiveAppAccess.getAppAccess()).thenReturn(Set.of(inactiveAccess));
+
+        when(userRepository.findAllByCourtIdIs(court.getId()))
+            .thenReturn(List.of(userWithActiveAppAccess, userWithInactiveAppAccess));
+
+        List<UserDTO> users = userService.getUsersWithLatestAccessForCourt(court.getId());
+
+        assertThat(users)
+            .hasSize(2)
+            .allSatisfy(u -> assertThat(u.getAppAccess()).hasSize(1));
+
+        assertThat(users.stream()
+                       .collect(Collectors.toMap(
+                           UserDTO::getId,
+                           u -> u.getAppAccess().getFirst().isActive()
+                       )))
+            .containsEntry(userWithActiveAppAccess.getId(), true)
+            .containsEntry(userWithInactiveAppAccess.getId(), false);
     }
 }

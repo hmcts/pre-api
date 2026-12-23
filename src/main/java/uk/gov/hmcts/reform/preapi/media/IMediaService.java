@@ -28,6 +28,8 @@ public interface IMediaService {
 
     List<AssetDTO> getAssets();
 
+    List<AssetDTO> getAssets(Integer top);
+
     LiveEventDTO getLiveEvent(String liveEventId);
 
     List<LiveEventDTO> getLiveEvents();
@@ -40,6 +42,12 @@ public interface IMediaService {
 
     RecordingStatus stopLiveEventAndProcess(CaptureSessionDTO captureSession, UUID recordingId)
         throws InterruptedException;
+
+    Boolean verifyLiveEventIsFinished(String sanitisedCaptureSessionId);
+
+    RecordingStatus reprocessCaptureSession(CaptureSessionDTO captureSession,
+                                          UUID recordingId,
+                                          String captureSessionNoHyphen) throws InterruptedException;
 
     void cleanupStoppedLiveEvent(String liveEventId);
 

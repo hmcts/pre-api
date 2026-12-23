@@ -1,6 +1,5 @@
 package uk.gov.hmcts.reform.preapi.repositories;
 
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -10,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import uk.gov.hmcts.reform.preapi.entities.User;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,12 +22,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(
         """
         SELECT u FROM User u
-        WHERE (:includeDeleted = TRUE OR u.deletedAt IS NULL)
+        WHERE (:includeDeletedUsers = TRUE OR u.deletedAt IS NULL)
         AND (:isAppActive IS NULL OR EXISTS(
             SELECT 1 FROM u.appAccess aa
             WHERE aa.active = :isAppActive
             AND (CAST(:courtId as uuid) IS NULL OR aa.court.id = :courtId)
-            AND aa.deletedAt IS NULL
         ))
         AND (
             CASE
@@ -44,6 +43,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                 ELSE 0
             END = 1
         )
+        AND (:firstName IS NULL OR u.firstName ILIKE %:firstName%)
+        AND (:lastName IS NULL OR u.lastName ILIKE %:lastName%)
         AND (:organisation IS NULL OR u.organisation ILIKE %:organisation%)
         AND (CAST(:courtId as uuid) IS NULL OR EXISTS (SELECT 1 FROM u.appAccess aa WHERE aa.court.id = :courtId))
         AND (CAST(:roleId as uuid) IS NULL OR EXISTS (SELECT 1 FROM u.appAccess aa WHERE aa.role.id = :roleId))
@@ -58,18 +59,31 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         AND (:isAppUser = false OR EXISTS (SELECT 1 FROM u.appAccess aa WHERE aa.user = u AND aa.deletedAt IS NULL))
         """
     )
+    @SuppressWarnings("PMD.ExcessiveParameterList")
     Page<User> searchAllBy(
         @Param("name") String name,
+        @Param("firstName") String firstName,
+        @Param("lastName") String lastName,
         @Param("email") String email,
         @Param("organisation") String organisation,
         @Param("courtId") UUID courtId,
         @Param("roleId") UUID roleId,
         @Param("isPortalUser") Boolean isPortalUser,
         @Param("isAppUser") Boolean isAppUser,
-        boolean includeDeleted,
+        boolean includeDeletedUsers,
         @Param("isAppActive") Boolean isAppActive,
         Pageable pageable
     );
+
+    @Query(
+        """
+        SELECT u FROM User u
+        WHERE EXISTS(
+            SELECT 1 FROM u.appAccess aa
+            WHERE aa.court.id = :courtId)
+        AND u.deletedAt IS NULL
+        """)
+    List<User> findAllByCourtIdIs(UUID courtId);
 
     Optional<User> findByEmailIgnoreCaseAndDeletedAtIsNull(String email);
 
