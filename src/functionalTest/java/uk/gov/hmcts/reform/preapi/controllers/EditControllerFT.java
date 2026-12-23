@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import uk.gov.hmcts.reform.preapi.controllers.params.TestingSupportRoles;
 import uk.gov.hmcts.reform.preapi.dto.CreateEditRequestDTO;
@@ -24,7 +23,6 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -301,7 +299,7 @@ public class EditControllerFT extends FunctionalTestBase {
 
         assertThat(firstEditPostResponse.getId()).isNotNull();
         assertThat(firstEditPostResponse.getSourceRecording().getId()).isEqualTo(recordingDetails.recordingId());
-        assertThat(firstEditPostResponse.getStatus()).isEqualTo(EditRequestStatus.PENDING);
+        assertThat(firstEditPostResponse.getStatus()).isEqualTo(EditRequestStatus.APPROVED);
 
         EditInstructions instructions = firstEditPostResponse.getEditInstruction();
         assertThat(firstEditPostResponse.getEditInstruction()).isNotNull();
