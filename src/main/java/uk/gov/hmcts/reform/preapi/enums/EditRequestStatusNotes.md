@@ -2,50 +2,49 @@ Temporary notes for @Ruth.Bovell to write edit request functional tests
 
 # Edit request journey:
 
-####
-# Still manual but we're about to make it automated. Need functional tests to cover this half as they are non-existent.
-####
+_The first half is still manual but we're about to make it automated.
+Functional tests to cover this half are non-existent._
 
-## DRAFT
+### DRAFT
 Being worked on by advocate.
-Current: Sent by email to court group email address.
+
+Current: Drafts are sent by email to court group email address.
+
 Will become: form submitted on portal
 
-## SUBMITTED
-Gets to court clerk.
+### SUBMITTED
+Gets to court clerk by email. The email notification should be received by court group email and by shared-with users.
 
 Email is forwarded by court clerk to judge. (This will not change - judges will not be on PRE.)
 
-Court clerk awaits judgement.
+Court clerk awaits judgment.
 
-Email notification should be received by court group email and by shared-with users.
+### APPROVED or REJECTED
+The judge makes a decision and replies to the court group email address.
 
-## APPROVED or REJECTED
-This is the judge's decision
+Current: Court clerk emails the editor email address. This is picked up by the 2LS team. They submit a CSV form via the Portal. This hits the temporary API endpoint and creates the edit requests as ~~PENDING~~ APPROVED.
 
-Current: Court clerk emails the editor email address. This used to be Colin Clixby and is now 2LS.
+Will become: Court clerk enters the decision via ~~Power Platform~~ the new frontend User Interface.
 
-Will become: Court clerk enters the decision via Power Platform.
+---
 
-Email notification should be received by court group email and by shared-with users.
+_The second half of the editing process is already automated._
 
+_Entry point: portal form to submit CSV._
 
-####
-# This bit is automated. Entry point: portal form to submit CSV. Some functional tests exist but we need extra regression tests for S28-5018.
-####
+_Some functional tests exist but we need extra regression tests for S28-5018._
 
-## PENDING
-Waiting for cron job to pick it up.
+---
 
-I'm not sure how it gets from APPROVED to PENDING - need to check the code.
+### ~~PENDING~~ APPROVED
+Once approved, the edit requests wait for cron job to pick them up.
+The cron job picks up the latest approved edit request, every _N_ minutes.
 
-Current: 2LS submit the CSV form via the Portal which hits the temporary API endpoint. This creates the edit requests as PENDING.
+### PROCESSING
+Cron job is actively creating an edited recording.
 
-## PROCESSING
-Cron job is creating an edited recording
-
-## COMPLETE or ERROR
-Edits have been successfully or unsuccessfully applied
+### COMPLETE or ERROR
+Edits have been successfully or unsuccessfully applied, and the edit request is marked as COMPLETE or ERROR.
 
 
 
