@@ -972,8 +972,17 @@ class UserControllerTest {
     @DisplayName("Should allow super users to edit superusers")
     @Test
     void upsertSuperUserCanEditSuperUsers() throws Exception {
-        // Existing user is a superuser
-        when(sampleUserFromDatabase.getAppAccess().getFirst().getRole()).thenReturn(mockSuperUserRoleDto);
+        BaseAppAccessDTO activeAccess = mock(BaseAppAccessDTO.class);
+        when(activeAccess.isActive()).thenReturn(true);
+        when(activeAccess.getRole()).thenReturn(mockSuperUserRoleDto);
+
+        UserDTO existingSuperUser = mock(UserDTO.class);
+        when(existingSuperUser.getAppAccess()).thenReturn(List.of(activeAccess));
+
+        when(userService.findById(superUserId)).thenReturn(existingSuperUser);
+        when(userService.findByIdIfExists(sampleUserToUpdate.getId()))
+            .thenReturn(Optional.of(existingSuperUser));
+
         sampleUserToUpdate.setEmail("new@email.com");
 
         mockMvc.perform(put("/users/" + sampleUserToUpdate.getId())
@@ -986,12 +995,26 @@ class UserControllerTest {
                             .content(OBJECT_MAPPER.writeValueAsString(sampleUserToUpdate))
                             .contentType(MediaType.APPLICATION_JSON_VALUE)
                             .accept(MediaType.APPLICATION_JSON_VALUE))
-            .andExpect(status().is2xxSuccessful());
+            .andExpect(status().isNoContent());
+
+        verify(userService).upsert(any(CreateUserDTO.class));
     }
 
     @DisplayName("Should allow super users to assign superuser access to anyone")
     @Test
     void upsertSuperUserCanAssignSuperUsers() throws Exception {
+        UserDTO requester = mock(UserDTO.class);
+        BaseAppAccessDTO access = mock(BaseAppAccessDTO.class);
+        RoleDTO role = mock(RoleDTO.class);
+
+        when(role.getName()).thenReturn(RoleType.ROLE_SUPER_USER.roleLabel);
+        when(access.isActive()).thenReturn(true);
+        when(access.getRole()).thenReturn(role);
+        when(requester.getAppAccess()).thenReturn(List.of(access));
+
+        when(userService.findById(mockSuperUserAuth.getUserId()))
+            .thenReturn(requester);
+
         when(userService.getRoleById(sampleUserToUpdate.getAppAccess().iterator().next().getRoleId()))
             .thenReturn(mockSuperUserRole);
         when(userService.getRoleById(sampleUserFromDatabase.getAppAccess().getFirst().getId()))
@@ -1125,4 +1148,37 @@ class UserControllerTest {
         verifyNoMoreInteractions(userService);
     }
 
+    @Test
+    @DisplayName("Super User can update another Super User")
+    void upsertSuperUserCanEditAnotherSuperUser() throws Exception {
+        RoleDTO superUserRole = mock(RoleDTO.class);
+        when(superUserRole.getName()).thenReturn(ROLE_SUPER_USER.roleLabel);
+
+        BaseAppAccessDTO activeAccess = mock(BaseAppAccessDTO.class);
+        when(activeAccess.isActive()).thenReturn(true);
+        when(activeAccess.getRole()).thenReturn(mockSuperUserRoleDto);
+
+        UserDTO requester = mock(UserDTO.class);
+        when(requester.getAppAccess()).thenReturn(List.of(activeAccess));
+
+        UserDTO target = mock(UserDTO.class);
+        when(target.getAppAccess()).thenReturn(List.of(activeAccess));
+
+        when(userService.findById(superUserId)).thenReturn(requester);
+        when(userService.findByIdIfExists(sampleUserToUpdate.getId()))
+            .thenReturn(Optional.of(target));
+
+        mockMvc.perform(put("/users/" + sampleUserToUpdate.getId())
+                            .with(csrf())
+                            .with(request -> {
+                                getContext()
+                                    .setAuthentication(mockSuperUserAuth);
+                                return request;
+                            })
+                            .content(OBJECT_MAPPER.writeValueAsString(sampleUserToUpdate))
+                            .contentType(MediaType.APPLICATION_JSON_VALUE))
+            .andExpect(status().isNoContent());
+
+        verify(userService).upsert(any(CreateUserDTO.class));
+    }
 }
