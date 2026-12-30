@@ -969,9 +969,9 @@ class UserControllerTest {
                            .value("Level 1 users cannot uplift to superuser access"));
     }
 
-    @DisplayName("Should allow super users to edit superusers")
+    @DisplayName("Should allow super users to edit themselves")
     @Test
-    void upsertSuperUserCanEditSuperUsers() throws Exception {
+    void upsertSuperUserCanEditThemselves() throws Exception {
         BaseAppAccessDTO activeAccess = mock(BaseAppAccessDTO.class);
         when(activeAccess.isActive()).thenReturn(true);
         when(activeAccess.getRole()).thenReturn(mockSuperUserRoleDto);
@@ -980,12 +980,13 @@ class UserControllerTest {
         when(existingSuperUser.getAppAccess()).thenReturn(List.of(activeAccess));
 
         when(userService.findById(superUserId)).thenReturn(existingSuperUser);
-        when(userService.findByIdIfExists(sampleUserToUpdate.getId()))
+        when(userService.findByIdIfExists(superUserId))
             .thenReturn(Optional.of(existingSuperUser));
 
+        sampleUserToUpdate.setId(superUserId);
         sampleUserToUpdate.setEmail("new@email.com");
 
-        mockMvc.perform(put("/users/" + sampleUserToUpdate.getId())
+        mockMvc.perform(put("/users/" + superUserId)
                             .with(csrf())
                             .with(request -> {
                                 getContext()
@@ -997,7 +998,11 @@ class UserControllerTest {
                             .accept(MediaType.APPLICATION_JSON_VALUE))
             .andExpect(status().isNoContent());
 
-        verify(userService).upsert(any(CreateUserDTO.class));
+        ArgumentCaptor<CreateUserDTO> captor = ArgumentCaptor.forClass(CreateUserDTO.class);
+        verify(userService).upsert(captor.capture());
+
+        assertThat(captor.getValue().getId()).isEqualTo(superUserId);
+        assertThat(captor.getValue().getEmail()).isEqualTo("new@email.com");
     }
 
     @DisplayName("Should allow super users to assign superuser access to anyone")
@@ -1151,9 +1156,6 @@ class UserControllerTest {
     @Test
     @DisplayName("Super User can update another Super User")
     void upsertSuperUserCanEditAnotherSuperUser() throws Exception {
-        RoleDTO superUserRole = mock(RoleDTO.class);
-        when(superUserRole.getName()).thenReturn(ROLE_SUPER_USER.roleLabel);
-
         BaseAppAccessDTO activeAccess = mock(BaseAppAccessDTO.class);
         when(activeAccess.isActive()).thenReturn(true);
         when(activeAccess.getRole()).thenReturn(mockSuperUserRoleDto);
@@ -1168,17 +1170,23 @@ class UserControllerTest {
         when(userService.findByIdIfExists(sampleUserToUpdate.getId()))
             .thenReturn(Optional.of(target));
 
-        mockMvc.perform(put("/users/" + sampleUserToUpdate.getId())
-                            .with(csrf())
-                            .with(request -> {
-                                getContext()
-                                    .setAuthentication(mockSuperUserAuth);
-                                return request;
-                            })
-                            .content(OBJECT_MAPPER.writeValueAsString(sampleUserToUpdate))
-                            .contentType(MediaType.APPLICATION_JSON_VALUE))
-            .andExpect(status().isNoContent());
+        sampleUserToUpdate.setEmail("new@email.com");
 
-        verify(userService).upsert(any(CreateUserDTO.class));
+        mockMvc.perform(put("/users/" + sampleUserToUpdate.getId())
+                        .with(csrf())
+                        .with(request -> {
+                            getContext().setAuthentication(mockSuperUserAuth);
+                            return request;
+                        })
+                        .content(OBJECT_MAPPER.writeValueAsString(sampleUserToUpdate))
+                        .contentType(MediaType.APPLICATION_JSON_VALUE)
+                        .accept(MediaType.APPLICATION_JSON_VALUE))
+        .andExpect(status().isNoContent());
+
+        ArgumentCaptor<CreateUserDTO> captor = ArgumentCaptor.forClass(CreateUserDTO.class);
+        verify(userService).upsert(captor.capture());
+
+        assertThat(captor.getValue().getId()).isEqualTo(sampleUserToUpdate.getId());
+        assertThat(captor.getValue().getEmail()).isEqualTo("new@email.com");
     }
 }
