@@ -196,7 +196,8 @@ public class UserController extends PreApiController {
         UserDTO requestingUserInDb = userService.findById(auth.getUserId());
         boolean requestingUserIsSuperUser = requestingUserInDb.getAppAccess().stream()
             .anyMatch(appAccess -> appAccess.isActive()
-                && appAccess.getRole().getName().equals(RoleType.ROLE_SUPER_USER.name()));
+                && RoleType.ROLE_SUPER_USER.roleLabel.equals(appAccess.getRole().getName()));
+
 
         if (!requestingUserIsSuperUser) {
             Optional<UserDTO> existingUserUpserted = userService.findByIdIfExists(userId);
