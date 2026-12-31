@@ -983,7 +983,7 @@ class UserControllerTest {
         when(userService.findByIdIfExists(superUserId))
             .thenReturn(Optional.of(existingSuperUser));
 
-        sampleUserToUpdate.setId(superUserId);
+        sampleUserToUpdate = HelperFactory.createUserWithAppAccess(superUserId);
         sampleUserToUpdate.setEmail("new@email.com");
 
         mockMvc.perform(put("/users/" + superUserId)
