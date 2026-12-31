@@ -1181,7 +1181,7 @@ class UserControllerTest {
                         .content(OBJECT_MAPPER.writeValueAsString(sampleUserToUpdate))
                         .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .accept(MediaType.APPLICATION_JSON_VALUE))
-        .andExpect(status().isNoContent());
+                        .andExpect(status().isNoContent());
 
         ArgumentCaptor<CreateUserDTO> captor = ArgumentCaptor.forClass(CreateUserDTO.class);
         verify(userService).upsert(captor.capture());
